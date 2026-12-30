@@ -1,0 +1,23 @@
+/// Off the Leash: exports for the browser. The page owns two buffers, the game
+/// state and the pixels, and lends them to these functions every frame.
+namespace leash
+
+/// Start a new game. `view` is the width of the picture in pixels.
+@export("leash_init")
+pub fn leash_init(mut st: [i32], seed: u32, view: i32) { game.start(mut st, seed, view) }
+
+/// Advance 1/60 second. Input: 1 jump held, 2 jump pressed, 4 mischief held,
+/// 8 mischief pressed; 16 go on after a win; bits 8 to 15 and 16 to 23 are the stick, each plus 128.
+/// Returns the events of the frame (see `sim.EV_*`).
+@export("leash_step")
+pub fn leash_step(mut st: [i32], input: u32) -> u32 { game.step(mut st, input) }
+
+/// Paint the whole frame, `w` by 224 pixels.
+@export("leash_draw")
+pub fn leash_draw(st: [i32], mut px: [u32], w: i32) { game.frame(st, mut px, w) }
+
+/// The input that the dog would choose by itself.
+@export("leash_bot")
+pub fn leash_bot(st: [i32], shy: i32) -> u32 { game.bot(st, shy == 1) }
+
+pub fn main() {}

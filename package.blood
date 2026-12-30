@@ -1,0 +1,6 @@
+Package {
+    name: "leash"
+    version: "0.1.0"
+    entry: "leash.main"
+    ffi: Ffi { symbols: ["leash_*"] }
+}

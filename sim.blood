@@ -1,0 +1,943 @@
+/// The rules. State is a flat array of i32 so that the page can read it.
+/// Lengths ending in FP are in 1/256 pixel.
+namespace sim
+
+pub const MODE: u64 = 0      // 0 running, 1 caught
+pub const TICK: u64 = 1
+pub const DIST: u64 = 2      // FP, distance run
+pub const Y: u64 = 3         // FP, height above the ground
+pub const VY: u64 = 4        // FP per frame
+pub const SPEED: u64 = 5     // FP per frame
+pub const FLIP: u64 = 6      // frames left in the current flip
+pub const FLIPS: u64 = 7     // flips finished in this jump
+pub const STUN: u64 = 8      // frames left stumbling
+pub const SAFE: u64 = 9      // frames left unhittable
+pub const GAP: u64 = 10      // FP, how far the owner is, 0 to GAP_MAX
+pub const COMBO: u64 = 11
+pub const COMBO_T: u64 = 12
+pub const SCORE: u64 = 13
+pub const RNG: u64 = 14
+pub const NEXT: u64 = 15     // px, where the next obstacle goes
+pub const SQUASH: u64 = 16   // frames left in the landing squash
+pub const BUFFER: u64 = 17   // frames that a tap just before landing is kept
+pub const PHASE: u64 = 18    // FP, leg cycle
+pub const POP: u64 = 19      // last points scored
+pub const POP_T: u64 = 20
+pub const CAUGHT_T: u64 = 21
+pub const TRICKS: u64 = 22
+pub const ACT: u64 = 23      // what the dog is up to, see ACT_*
+pub const ACT_T: u64 = 24    // frames into it
+pub const ACT_E: u64 = 25    // slot of the bin or mud in use
+pub const DIRT: u64 = 26     // 0 to 100
+pub const CTX: u64 = 27      // what the mischief button would do now
+pub const OWNER_T: u64 = 28  // frames that the owner is busy wiping mud off
+pub const SEG: u64 = 29      // street segments made so far
+pub const WANT: u64 = 30     // frames that a mischief tap in the air is kept
+pub const N_BINS: u64 = 31   // the damage report
+pub const N_BIRDS: u64 = 32
+pub const N_PEOPLE: u64 = 33
+pub const N_SMASH: u64 = 34
+pub const N_ROLLS: u64 = 35
+pub const GAP_SEEN: u64 = 36  // FP, the gap as drawn: follows GAP without jumps
+pub const VEL: u64 = 37      // FP per frame, the dog's actual speed
+pub const N_BARKS: u64 = 38
+pub const N_SCARED: u64 = 39
+pub const SKIN: u64 = 40     // which dog: 0 brown, 1 black, 2 black from the drawings, 3 black by PixelLab
+pub const SCENE: u64 = 41    // see game.blood
+pub const STILL: u64 = 42    // 1 when the dog stands and waits
+pub const N_DIGS: u64 = 43
+pub const N_STEALS: u64 = 44
+pub const N_PEES: u64 = 45
+pub const N_LOVES: u64 = 46   // times the dog reached her
+pub const ROUND: u64 = 47    // 1 for the first neighborhood, then up
+pub const ENTS: u64 = 48     // ENT_N slots of kind, x, y, flag, variant
+pub const ENT_W: u64 = 5
+pub const ENT_N: u64 = 44
+pub const PARTS: u64 = 268   // PART_N slots of life, x FP, y FP, vx, vy, color
+pub const PART_N: u64 = 60
+pub const LEAD: u64 = 672    // FP, how far ahead the other dog is
+pub const LEAD_SEEN: u64 = 673
+pub const LEAD_MAX: u64 = 674
+pub const LOOK: u64 = 680     // which way the dog faces: 0 side, 1 away and aside, 2 away, 3 toward us, 4 toward us and aside
+pub const GAIT: u64 = 681     // FP, a cycle of two bounds, for the dog with eight running frames
+pub const CHASE_END: u64 = 640  // the chase uses the slots below this one
+pub const SIZE: u64 = 1860
+
+pub const NONE: i32 = 0
+pub const HYDRANT: i32 = 1   // 1 to 3 hurt
+pub const BENCH: i32 = 2
+pub const SCOOTER: i32 = 3
+pub const BIN: i32 = 4       // 4 to 6 break
+pub const POTS: i32 = 5
+pub const TABLE: i32 = 6
+pub const BONE: i32 = 7
+pub const SAUSAGE: i32 = 8
+pub const MUD: i32 = 9
+pub const PIGEON: i32 = 10
+pub const PERSON: i32 = 11
+
+pub const EAT: i32 = 1
+pub const WALLOW: i32 = 2
+pub const SHAKE: i32 = 3
+pub const BARK: i32 = 4
+pub const DIG: i32 = 5
+pub const STEAL: i32 = 6
+pub const PEE: i32 = 7
+pub const POOP: i32 = 8
+
+pub const EV_JUMP: u32 = 1
+pub const EV_FLIP: u32 = 2
+pub const EV_TRICK: u32 = 4
+pub const EV_HIT: u32 = 8
+pub const EV_BONE: u32 = 16
+pub const EV_SAUSAGE: u32 = 32
+pub const EV_BOUNCE: u32 = 64
+pub const EV_CAUGHT: u32 = 128
+pub const EV_LAND: u32 = 256
+pub const EV_CHOMP: u32 = 512
+pub const EV_SQUELCH: u32 = 1024
+pub const EV_SHAKE: u32 = 2048
+pub const EV_SPLAT: u32 = 4096
+pub const EV_BARK: u32 = 8192
+pub const EV_BIRDS: u32 = 16384
+pub const EV_SMASH: u32 = 32768
+pub const EV_DIG: u32 = 0x1_0000
+pub const EV_STEAL: u32 = 0x2_0000
+pub const EV_PEE: u32 = 0x4_0000
+pub const EV_HUH: u32 = 0x8_0000        // the owner heard or half saw something
+pub const EV_FOUND: u32 = 0x10_0000     // the owner has seen the dog and runs
+pub const EV_WON: u32 = 0x20_0000
+pub const EV_TASK: u32 = 0x40_0000
+pub const EV_SPLASH: u32 = 0x80_0000
+pub const EV_LOVE: u32 = 0x100_0000     // the dog meets her
+pub const EV_SHOWS: u32 = 0x200_0000    // she turns up in the neighborhood
+pub const EV_RUSTLE: u32 = 0x400_0000
+pub const EV_SNAP: u32 = 0x800_0000     // the leash tears
+pub const EV_PLOP: u32 = 0x1000_0000
+pub const EV_PICK: u32 = 0x2000_0000    // the owner cleans up after the dog
+
+pub const GAP_MAX: i32 = 25600
+pub const FLIP_LEN: i32 = 24
+pub const EAT_LEN: i32 = 84
+pub const STAINS: i32 = 34    // mud that stays after a shake
+pub const WALLOW_LEN: i32 = 60
+pub const BARK_LEN: i32 = 36
+pub const WOOF_1: i32 = 5      // the mouth flies open on these frames
+pub const WOOF_2: i32 = 21
+const GRAVITY: i32 = 62
+const JUMP: i32 = 1330
+const BOUNCE: i32 = 1120
+const SPEED_MIN: i32 = 600
+const SPEED_MAX: i32 = 1130
+// The dog's solid part, in px from its origin.
+const DOG_L: i32 = 16
+const DOG_R: i32 = 49
+
+/// xorshift32
+@overflow(wrap)
+pub fn next_rand(s0: u32) -> u32 {
+    let s: u32 = s0
+    s = s ^ (s << 13)
+    s = s ^ (s >> 17)
+    s ^ (s << 5)
+}
+
+/// A number from 0 to n - 1.
+pub fn roll(mut st: [i32], n: i32) -> i32 {
+    let r = next_rand(st[RNG].to_u32())
+    // Keep the state in the positive half so that it fits an i32 slot.
+    let kept: u32 = (r & 0x7fff_ffff) | 1
+    st[RNG] = kept.to_i32()
+    ((kept >> 4) % n.to_u32()).to_i32()
+}
+
+pub fn reset(mut st: [i32], seed: u32) {
+    for i: u64 in 0..SIZE { st[i] = 0 }
+    let s: u32 = (seed & 0x7fff_ffff) | 1
+    st[RNG] = s.to_i32()
+    st[SPEED] = SPEED_MIN
+    st[GAP] = 16000
+    st[GAP_SEEN] = 16000
+    st[VEL] = SPEED_MIN
+    st[COMBO] = 1
+    st[NEXT] = 420
+    st[ROUND] = 1
+}
+
+/// Turn the running game into a chase, keeping the score, the dirt, the damage
+/// report and the choice of dog.
+pub fn begin_chase(mut st: [i32]) {
+    let kept: [u64; 18] = [SCORE, COMBO, COMBO_T, DIRT, SKIN, ROUND, TRICKS, N_BINS, N_BIRDS, N_PEOPLE, N_SMASH, N_ROLLS, N_BARKS, N_SCARED, N_DIGS, N_STEALS, N_PEES, N_LOVES]
+    let old: [i32; 18] = [0i32; 18]
+    for i: u64 in 0..18 { old[i] = st[kept[i]] }
+    let seed = next_rand(st[RNG].to_u32())
+    for i: u64 in 0..CHASE_END { st[i] = 0 }
+    for i: u64 in 0..18 { st[kept[i]] = old[i] }
+    let s: u32 = (seed & 0x7fff_ffff) | 1
+    st[RNG] = s.to_i32()
+    st[LOOK] = 0
+    st[GAP] = 11000
+    st[GAP_SEEN] = 11000
+    st[SPEED] = SPEED_MIN
+    st[VEL] = SPEED_MIN
+    st[NEXT] = 380
+    st[LEAD_MAX] = std.num.min(860 + st[ROUND] * 80, 1500) * 256
+    st[LEAD] = st[LEAD_MAX]
+    st[LEAD_SEEN] = st[LEAD_MAX]
+    // the first four pieces of street teach; later chases skip them
+    if st[ROUND] > 1 { st[SEG] = 4 }
+}
+
+/// How hard the chase is by now: distance, plus a head start for later rounds.
+fn hardness(st: [i32]) -> i32 { st[DIST] / 65536 + (st[ROUND] - 1) * 16 }
+
+pub fn width_of(kind: i32) -> i32 {
+    match kind {
+        1 => 12,
+        2 => 32,
+        3 => 20,
+        4 => 15,
+        5 => 26,
+        6 => 28,
+        9 => 60,
+        _ => 12,
+    }
+}
+
+pub fn height_of(kind: i32) -> i32 {
+    match kind {
+        1 => 17,
+        2 => 15,
+        3 => 34,
+        4 => 21,
+        5 => 18,
+        6 => 20,
+        _ => 10,
+    }
+}
+
+fn add_ent(mut st: [i32], kind: i32, x: i32, y: i32, variant: i32) {
+    for n: u64 in 0..ENT_N {
+        let e = ENTS + n * ENT_W
+        if st[e] == NONE {
+            st[e] = kind
+            st[e + 1] = x
+            st[e + 2] = y
+            st[e + 3] = 0
+            st[e + 4] = variant
+            return
+        }
+    }
+}
+
+/// Throw `count` specks from a point. `lift` is the least upward speed.
+fn burst(mut st: [i32], count: i32, x: i32, y: i32, spread: i32, lift: i32, color: i32) {
+    let left: i32 = count
+    for n: u64 in 0..PART_N {
+        let p = PARTS + n * 6
+        if left > 0 && st[p] == 0 {
+            left -= 1
+            st[p] = 18 + roll(mut st, 18)
+            st[p + 1] = x * 256
+            st[p + 2] = y * 256
+            st[p + 3] = roll(mut st, spread * 2) - spread
+            st[p + 4] = lift + roll(mut st, 500)
+            st[p + 5] = color
+        }
+    }
+}
+
+fn people(mut st: [i32], x: i32, count: i32) {
+    let first = roll(mut st, 5)
+    let i: i32 = 0
+    while i < count {
+        let gap = roll(mut st, 12)
+        add_ent(mut st, PERSON, x + i * 32 + gap, 0, (first + i * 2) % 5)
+        i += 1
+    }
+}
+
+/// Lay out the next piece of street. The first four are always the same, so
+/// that every new thing is met once before they start to mix.
+fn spawn(mut st: [i32]) {
+    let level = hardness(st) * 256
+    let seg = st[SEG]
+    st[SEG] = seg + 1
+    let x = st[NEXT]
+    let dice = roll(mut st, 12)
+    let pick: i32 = match seg {
+        0 => 6,
+        1 => 0,
+        2 => 8,
+        3 => 10,
+        _ => dice,
+    }
+    let after = 60 + roll(mut st, 90)
+    if pick < 6 {
+        let kinds: i32 = if level > 3000 { 3 } else { 2 }
+        let kind = 1 + roll(mut st, kinds)
+        // A scooter rides toward the dog, so it gets extra room on both sides.
+        let extra: i32 = if kind == SCOOTER { 190 } else { 0 }
+        let at = x + extra
+        add_ent(mut st, kind, at, 0, 0)
+        treats(mut st, kind, at)
+        let jump_px = st[SPEED] * 48 / 256
+        st[NEXT] = at + width_of(kind) + jump_px + 20 + extra / 2 + after
+    } else if pick < 8 {
+        add_ent(mut st, BIN, x, 0, 0)
+        st[NEXT] = x + 100 + after
+    } else if pick < 10 {
+        add_ent(mut st, MUD, x, 0, 0)
+        let crowd = 2 + roll(mut st, 2)
+        people(mut st, x + 135, crowd)
+        st[NEXT] = x + 150 + after
+    } else if pick == 10 {
+        let flock = 4 + roll(mut st, 3)
+        let i: i32 = 0
+        while i < flock {
+            let gap = roll(mut st, 7)
+            add_ent(mut st, PIGEON, x + i * 13 + gap, 0, i + gap)
+            i += 1
+        }
+        st[NEXT] = x + 130 + after
+    } else {
+        let kind = POTS + roll(mut st, 2)
+        add_ent(mut st, kind, x, 0, 0)
+        if kind == TABLE { add_ent(mut st, PERSON, x + 34, 0, 1) }
+        st[NEXT] = x + 90 + after
+    }
+    if roll(mut st, 5) == 0 { people(mut st, x + 40, 1) }
+}
+
+fn treats(mut st: [i32], kind: i32, at: i32) {
+    if kind == SCOOTER { return }
+    let mid = at + width_of(kind) / 2
+    let treat = roll(mut st, 5)
+    if treat == 0 {
+        add_ent(mut st, SAUSAGE, mid - 6, 62, 0)
+    } else if treat < 3 {
+        add_ent(mut st, BONE, mid - 44, 38, 0)
+        add_ent(mut st, BONE, mid - 6, 54, 0)
+        add_ent(mut st, BONE, mid + 32, 38, 0)
+    } else {
+        add_ent(mut st, BONE, mid + 60, 8, 0)
+        add_ent(mut st, BONE, mid + 82, 8, 0)
+    }
+}
+
+pub fn points(mut st: [i32], n: i32) {
+    let p = n * st[COMBO]
+    st[SCORE] = st[SCORE] + p
+    st[POP] = p
+    st[POP_T] = 40
+}
+
+pub fn chain(mut st: [i32]) {
+    st[COMBO] = std.num.min(st[COMBO] + 1, 9)
+    st[COMBO_T] = 270
+}
+
+fn widen(mut st: [i32], by: i32) { st[GAP] = std.num.min(st[GAP] + by, GAP_MAX) }
+
+/// Style impresses her: she lets the dog come closer. Falling over does not.
+fn woo(mut st: [i32], by: i32) { st[LEAD] = clamp(st[LEAD] - by, 0, st[LEAD_MAX]) }
+
+fn stumble(mut st: [i32]) {
+    woo(mut st, -15000)
+    st[STUN] = 34
+    st[SAFE] = 80
+    st[FLIP] = 0
+    st[FLIPS] = 0
+    st[COMBO] = 1
+    st[COMBO_T] = 0
+    st[GAP] = st[GAP] - 8600
+    st[ACT] = 0
+}
+
+/// The slot of the nearest unused `kind` between two distances, or -1.
+fn find(st: [i32], kind: i32, from: i32, to: i32) -> i32 {
+    let dog = st[DIST] / 256
+    for n: u64 in 0..ENT_N {
+        let e = ENTS + n * ENT_W
+        if st[e] == kind && st[e + 3] < 2 {
+            let x = st[e + 1] - dog
+            if x >= from && x <= to && (kind == MUD || st[e + 3] == 0) { return e.to_i32() }
+        }
+    }
+    -1
+}
+
+/// What the mischief button means here and now.
+fn context(st: [i32]) -> i32 {
+    let crowd = find(st, PERSON, -70, 190) >= 0
+    if st[DIRT] >= 45 && crowd { return SHAKE }
+    if find(st, BIN, 34, 110) >= 0 { return EAT }
+    if st[DIRT] < 80 && find(st, MUD, -26, 74) >= 0 { return WALLOW }
+    if st[DIRT] >= 45 { return SHAKE }
+    BARK
+}
+
+fn begin(mut st: [i32], what: i32) -> u32 {
+    st[ACT] = what
+    st[ACT_T] = 0
+    st[WANT] = 0
+    if what == EAT { st[ACT_E] = find(st, BIN, 34, 110) }
+    if what == WALLOW { st[ACT_E] = find(st, MUD, -26, 74) }
+    0
+}
+
+/// One frame of a double bark. The sound runs ahead of the dog and startles
+/// pigeons and people as it reaches them.
+fn bark(mut st: [i32]) -> u32 {
+    let t = st[ACT_T]
+    let ev: u32 = 0
+    if t == WOOF_1 { st[N_BARKS] = st[N_BARKS] + 1 }
+    if t == WOOF_1 || t == WOOF_2 { ev = EV_BARK }
+    if t < WOOF_1 { return ev }
+    let reach = 70 + (t - WOOF_1) * 11
+    let dog = st[DIST] / 256
+    let birds: i32 = 0
+    let folk: i32 = 0
+    for n: u64 in 0..ENT_N {
+        let e = ENTS + n * ENT_W
+        let x = st[e + 1] - dog
+        if x > -20 && x < reach && st[e + 3] == 0 {
+            if st[e] == PIGEON {
+                st[e + 3] = 1
+                birds += 1
+            } else if st[e] == PERSON && st[e + 4] < 5 {
+                // variants from 5 up are people who have been startled once
+                st[e + 4] = st[e + 4] + 5
+                st[e + 2] = 30
+                folk += 1
+            }
+        }
+    }
+    if birds + folk == 0 { return ev }
+    if st[COMBO_T] < 235 { chain(mut st) }
+    points(mut st, 10 * (birds + folk))
+    st[N_BIRDS] = st[N_BIRDS] + birds
+    st[N_SCARED] = st[N_SCARED] + folk
+    widen(mut st, 250 * birds + 500 * folk)
+    if birds > 0 { ev | EV_BIRDS } else { ev }
+}
+
+/// Mud on everyone near, the owner included.
+fn splatter(mut st: [i32]) -> u32 {
+    let dog = st[DIST] / 256
+    let count: i32 = 0
+    for n: u64 in 0..ENT_N {
+        let e = ENTS + n * ENT_W
+        let x = st[e + 1] - dog
+        if st[e] == PERSON && st[e + 3] == 0 && x > -90 && x < 200 {
+            st[e + 3] = 1
+            count += 1
+        }
+    }
+    if st[GAP] < 15000 {
+        st[OWNER_T] = 80
+        widen(mut st, 6000)
+    }
+    if count == 0 { return 0 }
+    st[N_PEOPLE] = st[N_PEOPLE] + count
+    points(mut st, 40 * count)
+    chain(mut st)
+    widen(mut st, 2200 * count)
+    EV_SPLAT
+}
+
+/// One frame of the current mischief. Returns the events and the dog's speed.
+fn mischief(mut st: [i32], held: bool, cruise: i32) -> (u32, i32) {
+    let ev: u32 = 0
+    let v: i32 = cruise
+    let what = st[ACT]
+    if what == EAT || what == WALLOW {
+        // Slide into place, then stay there. Meanwhile the owner gains.
+        let e = st[ACT_E].to_u64()
+        let spot: i32 = if what == EAT { 47 } else { 4 }
+        let off = st[e + 1] - st[DIST] / 256 - spot
+        // Glide in: fast from afar, slowing down close to the spot.
+        v = clamp(off * 60, -700, std.num.max(cruise, 700))
+        st[GAP] = st[GAP] - 85
+        if abs(off) < 2 {
+            st[ACT_T] = st[ACT_T] + 1
+            let t = st[ACT_T]
+            let full: i32 = if what == EAT { EAT_LEN } else { WALLOW_LEN }
+            if t % 12 == 0 {
+                points(mut st, 10)
+                if what == EAT {
+                    ev = ev | EV_CHOMP
+                    let color = 5 + roll(mut st, 4)
+                    burst(mut st, 4, 56, 22, 420, 250, color)
+                    st[DIRT] = std.num.min(st[DIRT] + 4, 100)
+                } else {
+                    ev = ev | EV_SQUELCH
+                }
+            }
+            if what == WALLOW {
+                st[DIRT] = std.num.min(st[DIRT] + 2, 100)
+                if t % 4 == 0 { burst(mut st, 2, 34, 3, 500, 150, 5) }
+            }
+            if t >= full {
+                st[e + 3] = 2
+                st[ACT] = 0
+                chain(mut st)
+                ev = ev | EV_TRICK
+                if what == EAT {
+                    // The owner has to pick up the rubbish.
+                    st[N_BINS] = st[N_BINS] + 1
+                    points(mut st, 30)
+                    widen(mut st, 7500)
+                } else {
+                    st[N_ROLLS] = st[N_ROLLS] + 1
+                    points(mut st, 20)
+                    widen(mut st, 2500)
+                }
+            } else if !held && t > 12 {
+                st[e + 3] = 2
+                st[ACT] = 0
+            }
+        }
+    } else if what == SHAKE {
+        v = cruise / 3
+        st[ACT_T] = st[ACT_T] + 1
+        let t = st[ACT_T]
+        if t == 2 { ev = ev | EV_SHAKE }
+        if t > 4 && t < 28 && t % 2 == 0 { burst(mut st, 3, 34, 24, 1500, 100, 5) }
+        if t == 12 { ev = ev | splatter(mut st) }
+        // it never gets quite clean
+        if st[DIRT] > STAINS { st[DIRT] = std.num.max(st[DIRT] - 4, STAINS) }
+        if t >= 34 {
+            st[ACT] = 0
+        }
+    } else if what == BARK {
+        st[ACT_T] = st[ACT_T] + 1
+        ev = ev | bark(mut st)
+        if st[ACT_T] >= BARK_LEN { st[ACT] = 0 }
+    }
+    (ev, v)
+}
+
+pub fn clamp(v: i32, lo: i32, hi: i32) -> i32 { std.num.max(lo, std.num.min(v, hi)) }
+pub fn abs(v: i32) -> i32 { if v < 0 { 0 - v } else { v } }
+
+/// Input bits: 0 jump held, 1 jump pressed, 2 mischief held, 3 mischief pressed.
+pub fn step(mut st: [i32], input: u32) -> u32 {
+    let ev: u32 = 0
+    st[TICK] = st[TICK] + 1
+    if st[MODE] == 1 {
+        st[CAUGHT_T] = st[CAUGHT_T] + 1
+        st[GAP_SEEN] = st[GAP_SEEN] * 5 / 6
+        st[Y] = std.num.max(st[Y] - 700, 0)
+        move_parts(mut st, 0)
+        return 0
+    }
+    let held = input & 1 == 1
+    let pressed = input & 2 == 2
+    let act_held = input & 4 == 4
+    if input & 8 == 8 { st[WANT] = 14 }
+
+    for t: u64 in [STUN, SAFE, SQUASH, BUFFER, POP_T, WANT, OWNER_T] {
+        if st[t] > 0 { st[t] = st[t] - 1 }
+    }
+    let busy = st[ACT] == EAT || st[ACT] == WALLOW
+    // Eating does not cost the combo.
+    if st[COMBO_T] > 0 && !busy {
+        st[COMBO_T] = st[COMBO_T] - 1
+        if st[COMBO_T] == 0 { st[COMBO] = 1 }
+    }
+
+    let grounded = st[Y] == 0 && st[VY] == 0
+    if st[WANT] > 0 && st[STUN] == 0 && (st[ACT] == 0 || st[ACT] == BARK) {
+        let what = context(st)
+        // Barking works in the air; the rest needs four paws on the ground.
+        if grounded || (what == BARK && st[ACT] == 0) { ev = ev | begin(mut st, what) }
+    }
+
+    // One jump button: jump on the ground, flip in the air.
+    let wants: bool = pressed || (grounded && st[BUFFER] > 0)
+    if wants && st[STUN] < 12 {
+        if grounded {
+            if st[ACT] == EAT || st[ACT] == WALLOW { st[st[ACT_E].to_u64() + 3] = 2 }
+            if st[ACT] != BARK { st[ACT] = 0 }
+            st[VY] = JUMP
+            st[BUFFER] = 0
+            st[FLIPS] = 0
+            ev = ev | EV_JUMP
+            burst(mut st, 3, 20, 1, 300, 100, 0)
+        } else if st[FLIP] == 0 && !(st[VY] < 0 && st[Y] < 3600) {
+            st[FLIP] = FLIP_LEN
+            ev = ev | EV_FLIP
+        } else {
+            st[BUFFER] = 8
+        }
+    }
+
+    // Speed grows with distance; a stumble halves it for a moment.
+    let level = hardness(st)
+    st[SPEED] = std.num.min(SPEED_MIN + level * 6, SPEED_MAX)
+    let cruise: i32 = if st[STUN] > 0 { st[SPEED] / 2 } else { st[SPEED] }
+    let (more, goal) = mischief(mut st, act_held, cruise)
+    ev = ev | more
+    // Change speed over a few frames, except when gliding to a halt.
+    let v: i32 = if busy && goal < st[VEL] { goal } else { st[VEL] + clamp(goal - st[VEL], -90, 45) }
+    st[VEL] = v
+    let before = st[DIST] / 256
+    st[DIST] = std.num.max(st[DIST] + v, 0)
+    let moved = st[DIST] / 256 - before
+    if st[DIST] / 256 / 32 > before / 32 { st[SCORE] = st[SCORE] + 1 }
+
+    let airborne = st[Y] > 0 || st[VY] > 0
+    if airborne { ev = ev | fly(mut st, held) }
+    st[PHASE] = legs(st, v)
+
+    // The owner. Running clean is enough early on; later only mischief helps.
+    let drift = std.num.max(8 - level / 3, -26)
+    widen(mut st, drift)
+
+    // She keeps her pace; a dog that runs clean gains on her, one that stops does not.
+    if st[STUN] == 0 && !busy { woo(mut st, 105) } else { woo(mut st, -70) }
+    st[LEAD_SEEN] = st[LEAD_SEEN] + (st[LEAD] - st[LEAD_SEEN]) / 16
+
+    while st[NEXT] < st[DIST] / 256 + 520 { spawn(mut st) }
+    ev = ev | touch(mut st)
+    move_parts(mut st, moved)
+    st[CTX] = context(st)
+    st[GAP_SEEN] = st[GAP_SEEN] + (st[GAP] - st[GAP_SEEN]) / 14
+
+    if st[GAP] <= 0 {
+        st[GAP] = 0
+        st[MODE] = 1
+        st[FLIP] = 0
+        st[ACT] = 0
+        ev = ev | EV_CAUGHT
+    }
+    ev
+}
+
+/// The next point of the leg cycle. On the ground the legs follow the speed. In
+/// the air they reach for the pose that fits the arc: push-off, stretch, landing.
+fn legs(st: [i32], v: i32) -> i32 {
+    let now = st[PHASE]
+    if st[Y] == 0 && st[VY] == 0 {
+        let pace = std.num.max(v, 0) * 6
+        return (now + pace) % 65536
+    }
+    let want: i32 = if st[FLIP] > 0 { 57000 } else { clamp(28000 - st[VY] * 7, 19000, 38000) }
+    let ahead = (want - now + 65536) % 65536
+    // Slightly past the pose already: wait there, do not run backwards.
+    if ahead > 50000 { return now }
+    (now + std.num.min(ahead, 3800)) % 65536
+}
+
+fn fly(mut st: [i32], held: bool) -> u32 {
+    let ev: u32 = 0
+    let cut: i32 = if st[VY] > 0 && !held && st[FLIP] == 0 { 2 } else { 1 }
+    st[VY] = st[VY] - GRAVITY * cut
+    st[Y] = st[Y] + st[VY]
+    if st[FLIP] > 0 {
+        st[FLIP] = st[FLIP] - 1
+        if st[FLIP] == 0 { st[FLIPS] = st[FLIPS] + 1 }
+    }
+    if st[Y] > 0 { return ev }
+    st[Y] = 0
+    st[VY] = 0
+    st[SQUASH] = 9
+    ev = ev | EV_LAND
+    burst(mut st, 4, 34, 1, 350, 100, 0)
+    // A few frames short of a full turn still counts as a landing.
+    if st[FLIP] > 5 {
+        stumble(mut st)
+        return ev | EV_HIT
+    }
+    if st[FLIP] > 0 { st[FLIPS] = st[FLIPS] + 1 }
+    st[FLIP] = 0
+    if st[FLIPS] > 0 {
+        points(mut st, 30 * st[FLIPS])
+        st[TRICKS] = st[TRICKS] + st[FLIPS]
+        chain(mut st)
+        widen(mut st, 1300 * st[FLIPS])
+        woo(mut st, 5000 * st[FLIPS])
+        burst(mut st, 6, 34, 8, 350, 200, 1)
+        ev = ev | EV_TRICK
+    }
+    st[FLIPS] = 0
+    ev
+}
+
+/// Everything on the street moves, then meets the dog.
+fn touch(mut st: [i32]) -> u32 {
+    let ev: u32 = 0
+    let dog = st[DIST] / 256
+    let feet = st[Y] / 256
+    let t = st[TICK]
+    let busy = st[ACT] == EAT || st[ACT] == WALLOW
+    for n: u64 in 0..ENT_N {
+        let e = ENTS + n * ENT_W
+        let kind = st[e]
+        if kind != NONE {
+            let near = st[e + 1] - dog < 360
+            if kind == SCOOTER && near && t % 5 != 0 { st[e + 1] = st[e + 1] - 1 }
+            if kind == PERSON && near && st[e + 3] == 0 && t % 4 == 0 { st[e + 1] = st[e + 1] - 1 }
+            if kind == PERSON && st[e + 2] > 0 { st[e + 2] = st[e + 2] - 1 }
+            if kind == PERSON && st[e + 3] > 0 { st[e + 3] = st[e + 3] + 1 }
+            if kind == PIGEON && st[e + 3] > 0 {
+                st[e + 3] = st[e + 3] + 1
+                st[e + 1] = st[e + 1] + 1 + st[e + 4] % 3
+                st[e + 2] = st[e + 2] + 2 + st[e + 4] % 2
+                if st[e + 2] > 190 { st[e] = NONE }
+            }
+            let x = st[e + 1] - dog
+            if x < -150 {
+                st[e] = NONE
+            } else if kind == PIGEON {
+                if st[e + 3] == 0 && x < 64 && x > -20 && feet < 26 {
+                    st[e + 3] = 1
+                    st[N_BIRDS] = st[N_BIRDS] + 1
+                    points(mut st, 5)
+                    widen(mut st, 100)
+                    ev = ev | EV_BIRDS
+                }
+            } else if x < DOG_R && x + width_of(kind) > DOG_L {
+                ev = ev | meet(mut st, e, x, feet, busy)
+            }
+        }
+    }
+    ev
+}
+
+fn meet(mut st: [i32], e: u64, x: i32, feet: i32, busy: bool) -> u32 {
+    let kind = st[e]
+    let mid = x + width_of(kind) / 2
+    if kind == BONE || kind == SAUSAGE {
+        let y = st[e + 2]
+        if y >= feet + 36 || y + 12 <= feet { return 0 }
+        st[e] = NONE
+        if kind == BONE {
+            points(mut st, 5)
+            widen(mut st, 150)
+            woo(mut st, 1500)
+            burst(mut st, 3, 44, y + 5, 300, 150, 2)
+            return EV_BONE
+        }
+        points(mut st, 50)
+        widen(mut st, 1800)
+        woo(mut st, 8000)
+        chain(mut st)
+        burst(mut st, 7, 44, y + 5, 350, 200, 3)
+        return EV_SAUSAGE
+    }
+    if kind == MUD {
+        if st[e + 3] == 0 && feet == 0 && x < 20 {
+            st[e + 3] = 1
+            st[DIRT] = std.num.min(st[DIRT] + 8, 100)
+            burst(mut st, 8, 34, 2, 500, 200, 5)
+            return EV_SQUELCH
+        }
+        return 0
+    }
+    if kind == PERSON || st[e + 3] != 0 || busy { return 0 }
+    let top = height_of(kind)
+    if st[VY] < 0 && feet > top - 9 && feet <= top {
+        st[e + 3] = 1
+        st[Y] = top * 256
+        st[VY] = BOUNCE
+        points(mut st, 15)
+        chain(mut st)
+        widen(mut st, 700)
+        woo(mut st, 3000)
+        let color: i32 = if kind == HYDRANT { 4 } else { 1 }
+        burst(mut st, 9, mid, top, 400, 200, color)
+        if kind >= BIN {
+            st[N_SMASH] = st[N_SMASH] + 1
+            return EV_BOUNCE | EV_SMASH
+        }
+        return EV_BOUNCE
+    }
+    if feet >= top - 8 { return 0 }
+    if kind >= BIN {
+        // Straight through it.
+        st[e + 3] = 1
+        st[N_SMASH] = st[N_SMASH] + 1
+        points(mut st, 15)
+        widen(mut st, 500)
+        let color: i32 = if kind == POTS { 6 } else { 2 }
+        burst(mut st, 8, mid, 10, 700, 250, color)
+        burst(mut st, 5, mid, 14, 600, 300, 7)
+        return EV_SMASH
+    }
+    if st[SAFE] > 0 { return 0 }
+    st[e + 3] = 1
+    stumble(mut st)
+    burst(mut st, 8, 46, 12, 350, 150, 1)
+    EV_HIT
+}
+
+fn move_parts(mut st: [i32], moved: i32) {
+    for n: u64 in 0..PART_N {
+        let p = PARTS + n * 6
+        if st[p] > 0 {
+            st[p] = st[p] - 1
+            st[p + 1] = st[p + 1] + st[p + 3] - moved * 256
+            st[p + 2] = std.num.max(st[p + 2] + st[p + 4], 0)
+            st[p + 4] = st[p + 4] - 34
+        }
+    }
+}
+
+// Tests
+
+fn fresh(seed: u32) -> Vec<i32> {
+    let st: Vec<i32> = Vec.filled(SIZE, 0)
+    reset(mut st, seed)
+    st
+}
+
+/// Jumps when a hard obstacle is close: a player who does no mischief.
+pub fn careful(st: [i32]) -> u32 {
+    let dog = st[DIST] / 256
+    for n: u64 in 0..ENT_N {
+        let e = ENTS + n * ENT_W
+        if st[e] > NONE && st[e] < BIN && st[e + 3] == 0 {
+            let x = st[e + 1] - dog
+            if x > DOG_R && x < DOG_R + st[SPEED] * 9 / 256 && st[Y] == 0 { return 3 }
+        }
+    }
+    1
+}
+
+test "a dog that never jumps is caught" {
+    let st = fresh(7)
+    let n: u64 = 0
+    while st[MODE] == 0 && n < 9000 {
+        let _ = step(mut st, 0)
+        n += 1
+    }
+    assert st[MODE] == 1
+}
+
+test "a careful dog clears the first 40 seconds on every seed" {
+    for seed: u32 in 1..60 {
+        let st = fresh(seed * 7919)
+        for _i: u64 in 0..2400 {
+            let tap = careful(st)
+            let _ = step(mut st, tap)
+        }
+        assert st[MODE] == 0
+    }
+}
+
+/// An empty street with one thing on it.
+fn stage(kind: i32, x: i32) -> Vec<i32> {
+    let st = fresh(9)
+    st[NEXT] = 100000
+    st[ENTS] = kind
+    st[ENTS + 1] = x
+    st
+}
+
+test "eating a whole bin feeds, dirties and lets the owner close in meanwhile" {
+    let st = stage(BIN, 90)
+    let before = st[GAP]
+    let _ = step(mut st, 12)
+    assert st[ACT] == EAT
+    for _i: u64 in 0..60 { let _ = step(mut st, 4) }
+    assert st[GAP] < before
+    for _i: u64 in 0..60 { let _ = step(mut st, 4) }
+    assert st[N_BINS] == 1
+    assert st[DIRT] > 0
+    assert st[ACT] == 0
+}
+
+test "mud, then a shake, dirties the passers-by and cleans the dog" {
+    let st = stage(MUD, 40)
+    st[ENTS + ENT_W] = PERSON
+    st[ENTS + ENT_W + 1] = 150
+    let _ = step(mut st, 12)
+    assert st[ACT] == WALLOW
+    for _i: u64 in 0..90 { let _ = step(mut st, 4) }
+    assert st[N_ROLLS] == 1
+    assert st[DIRT] == 100
+    assert st[CTX] == SHAKE
+    let _ = step(mut st, 12)
+    for _i: u64 in 0..40 { let _ = step(mut st, 0) }
+    assert st[N_PEOPLE] == 1
+    assert st[DIRT] == STAINS
+}
+
+test "legs, speed and camera never jump between two frames" {
+    for seed: u32 in 1..20 {
+        let st = fresh(seed * 131)
+        for i: u64 in 0..3000 {
+            let phase = st[PHASE]
+            let vel = st[VEL]
+            let seen = st[GAP_SEEN]
+            let mode = st[MODE]
+            let tap: u32 = if st[CTX] != BARK && i % 20 == 0 { 12 } else if i % 71 == 0 { 3 } else { 5 }
+            let _ = step(mut st, tap)
+            if mode == 0 && st[MODE] == 0 {
+                // never skips one of the seven drawings
+                assert (st[PHASE] - phase + 65536) % 65536 <= 9362
+                assert st[VEL] - vel <= 45
+                assert abs(st[GAP_SEEN] - seen) < 1300
+            }
+        }
+    }
+}
+
+test "a bark clears the pigeons and startles people, nearest first" {
+    let st = stage(PIGEON, 120)
+    st[ENTS + ENT_W] = PERSON
+    st[ENTS + ENT_W + 1] = 300
+    let woofs: u32 = 0
+    let near: u64 = 0
+    let far: u64 = 0
+    for i: u64 in 0..40 {
+        let ev = step(mut st, if i == 0 { 12 } else { 0 })
+        if ev & EV_BARK == EV_BARK { woofs += 1 }
+        if near == 0 && st[N_BIRDS] == 1 { near = i }
+        if far == 0 && st[N_SCARED] == 1 { far = i }
+    }
+    assert woofs == 2
+    assert near > 0 && far > near
+    assert st[N_BARKS] == 1
+}
+
+test "running into a table breaks the table, not the dog" {
+    let st = stage(TABLE, 80)
+    let hits: u32 = 0
+    for _i: u64 in 0..40 { hits = hits | step(mut st, 0) }
+    assert hits & EV_SMASH == EV_SMASH
+    assert hits & EV_HIT == 0
+}
+
+test "a finished flip scores and an unfinished one stumbles" {
+    let a = fresh(3)
+    let _ = step(mut a, 3)
+    for _i: u64 in 0..6 { let _ = step(mut a, 1) }
+    let _ = step(mut a, 3)
+    for _i: u64 in 0..50 { let _ = step(mut a, 1) }
+    assert a[TRICKS] == 1
+    assert a[COMBO] == 2
+
+    let b = fresh(3)
+    let _ = step(mut b, 3)
+    for _i: u64 in 0..24 { let _ = step(mut b, 1) }
+    let _ = step(mut b, 3)
+    let hit: u32 = 0
+    for _i: u64 in 0..30 { hit = hit | (step(mut b, 1) & EV_HIT) }
+    assert hit == EV_HIT
+    assert b[TRICKS] == 0
+}
+
+test "the same seed and taps give the same run" (seed: u64, mut random: std.Tape) {
+    let s: u32 = random.pick(100000).to_u32()
+    let a = fresh(s)
+    let b = fresh(s)
+    for i: u64 in 0..900 {
+        let tap: u32 = if i % 37 == 0 { 3 } else if i % 50 == 0 { 12 } else { 5 }
+        assert step(mut a, tap) == step(mut b, tap)
+    }
+    assert a[SCORE] == b[SCORE]
+    assert a[GAP] <= GAP_MAX
+}

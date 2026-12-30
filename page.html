@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>בלי רצועה</title>
+<meta name="claude:search" content="Off the Leash, a pixel-art arcade game in Hebrew. A runaway dog roams a neighborhood making as much chaos as possible: eating from bins, digging up flowerbeds, stealing a picnic, scaring pigeons, shaking mud over people, while its owner searches for it. It marks trees to win over another dog, dives into bushes and comes out covered in leaves. Then a side-scrolling chase begins: reach her before the owner catches you. Four dogs to choose from. Joystick and buttons, or keyboard. Written in the Blood programming language, running as WebAssembly.">
+<meta name="description" content="משחק ארקייד: הכלב בורח מהרצועה, עושה בלאגן בשכונה ומנסה להרשים כלבה לפני שהבעלים תופסת אותו.">
+<meta property="og:title" content="בלי רצועה">
+<meta property="og:description" content="הכלב בורח מהרצועה ועושה בלאגן. תצליחו להשיג את הכלבה?">
+<link href="https://fonts.googleapis.com/css2?family=Karantina:wght@700&family=Rubik:wght@400;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#4c5563;color:#fff8e6;color-scheme:dark;font:16px/1.45 Rubik,Arial,sans-serif;display:flex;flex-direction:column;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;padding-top:env(safe-area-inset-top,0px)}
+button{font:inherit;color:inherit;border:0;cursor:pointer;min-height:44px}
+button:focus-visible{outline:3px solid #ffcf3f;outline-offset:3px}
+#stage{position:relative;flex:none;background:#3fa7c4}
+canvas{display:block;width:100%;image-rendering:pixelated}
+#hud{position:absolute;inset:0 0 auto;display:flex;justify-content:space-between;align-items:start;padding:10px max(14px,env(safe-area-inset-right,0px)) 0 max(14px,env(safe-area-inset-left,0px));color:#1d2f3a;pointer-events:none}
+#score{font:700 44px/1 Karantina,Rubik,sans-serif;font-variant-numeric:tabular-nums}
+#combo{font:700 32px/1 Karantina,Rubik,sans-serif;background:#d8453b;color:#fff;padding:4px 12px 2px;border-radius:6px;margin-inline-start:12px}
+#sound{pointer-events:auto;background:#fff8e6;color:#1d2f3a;border-radius:8px;padding:0 12px;font-size:14px}
+#card{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;text-align:center;padding:clamp(48px,9vh,76px) 16px 0;gap:8px;color:#1d2f3a}
+#card[hidden]{display:none}
+h1{font:700 clamp(52px,17vw,104px)/.85 Karantina,Rubik,sans-serif;margin:0;text-shadow:0 3px 0 #fff8e6,3px 0 0 #fff8e6,-3px 0 0 #fff8e6,0 -3px 0 #fff8e6}
+#sub{margin:0;background:#fff8e6;padding:3px 12px;border-radius:6px;font-weight:600}
+#go{min-height:60px;background:#d8453b;color:#fff;font:700 32px/1 Karantina,Rubik,sans-serif;padding:8px 34px 6px;border-radius:8px;box-shadow:0 4px 0 #8c1d25}
+#go:active{transform:translateY(3px);box-shadow:0 1px 0 #8c1d25}
+#panel{flex:1;padding:18px max(18px,env(safe-area-inset-right,0px)) calc(14px + env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-left,0px));width:100%;max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+#gap{display:flex;justify-content:space-between;font-weight:600}
+#bar{height:16px;background:#363d48;border-radius:8px;overflow:hidden}
+#fill{height:100%;width:60%;background:#5aa866;border-radius:8px}
+#fill.near{background:#d8453b}
+#dirt{display:flex;align-items:center;gap:10px;font-weight:600}
+#dirt div{flex:1;height:14px;background:#363d48;border-radius:5px;overflow:hidden}
+#mud{height:100%;width:0;background:#ffcf3f}
+#mud.love{background:#f0407f}
+#goal{min-width:104px}
+#pad{direction:ltr;display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:1;max-height:230px;min-height:84px;margin-top:auto}
+#pad button{font:700 40px/1 Karantina,Rubik,sans-serif;border-radius:14px;padding:0 6px}
+#jump{background:#fff8e6;color:#1d2f3a;box-shadow:0 5px 0 #b9ab8a}
+#act{background:#8a96a8;color:#1d2f3a;box-shadow:0 5px 0 #5d6878}
+#act.on{background:#ffcf3f;box-shadow:0 5px 0 #b98a14}
+#stick{position:relative;border-radius:14px;background:#363d48;box-shadow:inset 0 0 0 3px #2a303a;touch-action:none}
+#stick::before{content:"";position:absolute;inset:0;margin:auto;height:min(82%,132px);aspect-ratio:1;border-radius:50%;background:#2a303a}
+#knob{position:absolute;inset:0;margin:auto;height:min(46%,72px);aspect-ratio:1;border-radius:50%;background:#d8453b;box-shadow:0 5px 0 #8c1d25}
+body.town #jump,body:not(.town) #stick,body:not(.town) #tasks,body.menu #tasks{display:none}
+#tasks{grid-template-columns:repeat(3,1fr);gap:8px}
+#tasks li{background:#363d48;border-radius:8px;padding:6px 4px;text-align:center;font-size:14px;line-height:1.2;font-weight:600}
+#tasks li b{display:block;font:700 24px/1 Karantina,Rubik,sans-serif;margin-top:3px}
+#tasks li.done{background:#5aa866;color:#12301b}#tasks li.done b{color:#12301b}
+#flash{position:absolute;inset:26% 0 auto;text-align:center;font:700 clamp(48px,15vw,88px)/1 Karantina,Rubik,sans-serif;color:#d8453b;text-shadow:0 3px 0 #fff8e6,3px 0 0 #fff8e6,-3px 0 0 #fff8e6,0 -3px 0 #fff8e6;pointer-events:none;opacity:0;transform:scale(.6);transition:opacity .15s,transform .2s}
+#flash.on{opacity:1;transform:none}
+@media(max-height:760px) and (min-width:700px){#intro{gap:7px}#intro ul{gap:3px;font-size:15px}#dogs{max-width:420px;width:100%;margin:auto}#dogs canvas{height:48px}#go{min-height:48px}}
+#score{text-shadow:0 2px 0 #fff8e6,2px 0 0 #fff8e6,-2px 0 0 #fff8e6,0 -2px 0 #fff8e6}
+#flash.good{color:#23804b;font-size:clamp(36px,11vw,64px)}
+@media(prefers-reduced-motion:reduce){#flash{transition:none;transform:none}}
+#pad button.down{transform:translateY(4px);box-shadow:0 1px 0 #1d2f3a}
+#go{flex:none}
+body.wait #intro>*:not(#stuck),body.wait #sub{display:none}body:not(.wait) #stuck{display:none}
+#stuck{margin:auto 0;font-size:18px;line-height:1.5;text-align:center}#stuck b{display:block;color:#ffcf3f;font-size:22px;margin-bottom:8px}
+#intro{display:flex;flex-direction:column;gap:14px;flex:1;justify-content:space-between}
+#dogs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#dogs button{padding:0;background:#363d48;border-radius:10px;overflow:hidden;font-weight:600;border:3px solid transparent}
+#dogs button[aria-pressed=true]{border-color:#ffcf3f;background:#ffcf3f;color:#1d2f3a}
+#dogs canvas{height:min(76px,10vh);object-fit:cover}
+#dogs span{display:block;font-size:14px;padding:4px 1px;white-space:nowrap;line-height:1.2}
+body.menu #dirt,body.menu #panel>div:first-child{display:none}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:7px}
+li b{color:#ffcf3f;font-weight:600}
+#report{grid-template-columns:1fr 1fr;column-gap:18px}
+#pad[hidden],#intro[hidden],ul[hidden]{display:none}
+@media(max-height:800px) and (orientation:portrait){#panel{padding-top:8px;gap:8px}#intro{gap:6px}ul{gap:4px;font-size:14px;line-height:1.3}#go{min-height:48px}#tasks li{padding:3px 2px;font-size:13px}#tasks li b{font-size:20px;margin:0}#dirt{font-size:14px}#dogs canvas{height:42px}#dogs span{font-size:14px;padding:0 2px}#dogs button{min-height:0}}
+#report li{font-size:15px;line-height:1.25;display:flex;justify-content:space-between;border-bottom:1px solid #69748a;padding-bottom:5px}
+#report li b{font:700 26px/1 Karantina,Rubik,sans-serif}
+@media(max-height:550px) and (orientation:portrait){#rules{display:none}}
+@media(max-height:570px) and (orientation:portrait){#rules li:nth-child(2),#report li:nth-child(n+5){display:none}#rules{font-size:13px}#go{min-height:44px;padding-block:4px}}
+@media(orientation:landscape) and (max-height:560px){#panel{padding-top:6px;gap:4px;flex-direction:column}#go,ul,#tasks{display:none}body:not(.menu) #panel{flex-direction:row;gap:18px;padding-inline:158px;align-items:center;max-width:none;font-size:14px}#panel>div:first-child,#dirt{flex:1}#dirt{display:block}#dirt div{height:16px}#stick{pointer-events:auto;width:132px;height:112px;opacity:.9}#dogs{position:fixed;inset:auto 0 8px;margin:auto;width:420px}#dogs canvas{height:44px;object-fit:cover}#dogs span{font-size:14px;padding:1px}h1{font-size:56px}#pad{position:fixed;inset:auto 0 0;display:flex;justify-content:space-between;padding:0 max(12px,env(safe-area-inset-right,0px)) 14px max(12px,env(safe-area-inset-left,0px));pointer-events:none;max-height:none}#pad[hidden]{display:none}#pad button{pointer-events:auto;width:112px;height:92px;opacity:.88;font-size:25px}}
+</style></head><body class="menu wait">
+<main id="stage"><canvas id="c" height="224" width="260" role="img" aria-label="כלב משוטט בשכונה ועושה שטויות, והבעלים מחפשת אותו"></canvas>
+<div id="hud"><div style="display:flex"><span id="score">0</span><span id="combo" hidden></span></div><button id="sound" aria-pressed="true">צליל פועל</button></div>
+<div id="flash" role="status"></div>
+<div id="card"><h1 id="title">בלי רצועה</h1><p id="sub">יוצאים לטיול. מי מושך את מי?</p></div></main>
+<section id="panel"><div><div id="gap"><span id="what"></span><span id="best"></span></div><div id="bar"><div id="fill"></div></div></div>
+<div id="dirt"><span id="goal"></span><div><span id="mud" style="display:block"></span></div></div>
+<ul id="tasks"></ul>
+<div id="pad" hidden><div id="stick" role="application" aria-label="ג'ויסטיק לתנועה"><div id="knob"></div></div><button id="jump">קפיצה</button><button id="act">לנבוח</button></div>
+<div id="intro"><p id="stuck"><b>המשחק לא רץ כאן</b>כנראה פתחתם אותו בתצוגה מקדימה. פתחו את הקובץ או את הקישור בדפדפן, כמו Chrome או Safari.</p><ul id="rules"><li><b>יוצאים לטיול.</b> מושכים חזק כדי לגרור את הבעלים, עושים פיפי וקקי, והרצועה נקרעת.</li><li><b>עושים בלאגן.</b> הבעלים מחפשת אתכם. ברחו, קפצו לשיח, או השאירו לה קקי להרים.</li><li><b>מרשימים את הכלבה.</b> סמנו עצים ועשו בלאגן, והיא תבוא. ואז היא בורחת, והבעלים רודפת. מנצחים כשמשיגים אותה.</li></ul><ul id="report" hidden></ul><div id="dogs" role="group" aria-label="בחירת כלב"></div><button id="go">יאללה</button></div></section>
+<script>
+{
+// The game is compiled from Blood: game.blood, town.blood, street.blood and scenery.blood (roaming), sim.blood and draw.blood (the chase), art.blood.
+const WASM="@@WASM@@";
+const N=1860,H=224,MAXW=440;
+const S={mode:0,dist:2,y:3,vy:4,speed:5,flip:6,gap:10,combo:11,score:13,caught:21,gap2:36,tricks:22,act:23,dirt:26,ctx:27,bins:31,birds:32,people:33,smash:34,rolls:35,barks:38,scared:39,skin:40,scene:41,digs:43,steals:44,pees:45,loves:46,round:47,alert:653,hidden:657,view:659,tasks:660,scene_t:671,lead:672,leadMax:674,chaos:675,here:676,marks:682,impress:684,wet:670,leash:1840,tension:1841,lean:1842,poops:1845,peed:1846,picked:1847,bend:1848,mode2:649};
+const TOWN=1,CHASE=0;
+const ACT=['','לאכול','להתפלש','להתנער','לנבוח','לחפור','לגנוב','לסמן','קקי'];
+const TASK=['לאכול מפח','להבריח יונים','ללכלך אנשים','לשבור דברים','להתפלש בבוץ','לחפור בערוגה','לגנוב פיקניק','לסמן עצים וברזים','לעשות פיפי','לעשות קקי','הבעלים מרימה'];
+const DOGS=['חום','שחור','מצויר','שחור חדש'];
+const SMOOTH=[S.dist,S.y,S.gap2,640,641,645,646,655,656,689,690];
+const $=i=>document.getElementById(i),c=$('c'),g=c.getContext('2d');
+const bytes=Uint8Array.from(atob(WASM),x=>x.charCodeAt(0));
+let skin=3,e,sp,pp,rp,prev=SMOOTH.map(()=>0),stick=[0,0],playing=false,over=false,won=false,held=false,pressed=false,actHeld=false,actPressed=false,best=0,sound=true,ac,last=0,acc=0;
+try{best=+localStorage.getItem('leash-best')||0;sound=localStorage.getItem('leash-sound')!=='0';const k=localStorage.getItem('leash-dog');if(k in DOGS)skin=+k}catch{}
+const st=()=>new Int32Array(e.memory.buffer,sp,N);
+function load(m){e=new WebAssembly.Instance(m).exports;e.__wasm_call_ctors?.();sp=e.blood_alloc(N*4,16)>>>0;pp=e.blood_alloc(MAXW*H*4,16)>>>0;rp=e.blood_alloc(N*4,16)>>>0;fresh();faces()}
+function fresh(){e.leash_init(sp,N,(Math.random()*2**31)>>>0,c.width);st()[S.skin]=skin;prev=SMOOTH.map(i=>st()[i])}
+// Each button shows its dog, painted by the game itself.
+function faces(){const w=260;DOGS.forEach((_,i)=>{e.leash_init(rp,N,3,w);const r=new Int32Array(e.memory.buffer,rp,N);r[S.scene]=CHASE;r[S.scene_t]=99;r[S.skin]=i;r[S.gap2]=25600;r[18]=20000;e.leash_draw(rp,N,pp,w*H,w);
+  const im=new ImageData(new Uint8ClampedArray(e.memory.buffer,pp,w*H*4).slice(),w,H);$('dog'+i).querySelector('canvas').getContext('2d').putImageData(im,-61,-142)})}
+function pick(i){skin=i;st()[S.skin]=i;DOGS.forEach((_,k)=>$('dog'+k).setAttribute('aria-pressed',k===i));try{localStorage.setItem('leash-dog',i)}catch{}}
+function size(){const w=innerWidth,h=innerHeight;let v=Math.round(w*H/(h*(h<560?.86:.52)));v=Math.max(260,Math.min(MAXW,v));c.width=v;if(e)st()[S.view]=v;
+  // keep room for the distance bar on wide, short windows
+  const max=h*(h<560?.86:.52),wide=v/H*max;$('stage').style.width=Math.min(w,wide)+'px';$('stage').style.margin='0 auto';document.body.style.background=w>wide+2?'#3b4350':'#4c5563'}
+function tone(f,to,len,type='square',vol=.05,at=0){if(!ac||!sound)return;const o=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime+at;o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+len);a.gain.setValueAtTime(vol,t);a.gain.exponentialRampToValueAtTime(.0001,t+len);o.connect(a).connect(ac.destination);o.start(t);o.stop(t+len)}
+// A bark: a growling tone that drops, shaped by a throat filter, with a puff of breath.
+let puff;
+function woof(){if(!ac||!sound)return;const t=ac.currentTime,out=ac.createGain(),throat=ac.createBiquadFilter();
+  throat.type='lowpass';throat.Q.value=6;throat.frequency.setValueAtTime(500,t);throat.frequency.linearRampToValueAtTime(1500,t+.035);throat.frequency.exponentialRampToValueAtTime(380,t+.17);
+  out.gain.setValueAtTime(.0001,t);out.gain.exponentialRampToValueAtTime(.2,t+.018);out.gain.exponentialRampToValueAtTime(.0001,t+.2);throat.connect(out).connect(ac.destination);
+  for(const m of[1,1.51]){const o=ac.createOscillator();o.type='sawtooth';o.frequency.setValueAtTime(170*m,t);o.frequency.linearRampToValueAtTime(255*m,t+.04);o.frequency.exponentialRampToValueAtTime(105*m,t+.19);o.connect(throat);o.start(t);o.stop(t+.21)}
+  if(!puff){puff=ac.createBuffer(1,ac.sampleRate*.12,ac.sampleRate);const d=puff.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length)}
+  const n=ac.createBufferSource(),v=ac.createGain();v.gain.value=.55;n.buffer=puff;n.connect(v).connect(throat);n.start(t)}
+function play(ev){
+  if(ev&1)tone(260,520,.12);
+  if(ev&2)tone(500,1000,.16,'triangle',.08);
+  if(ev&4){tone(660,660,.07);tone(880,880,.07,'square',.05,.07);tone(1320,1320,.12,'square',.05,.14)}
+  if(ev&8)tone(180,60,.28,'sawtooth',.08);
+  if(ev&16)tone(990,1320,.07);
+  if(ev&32){tone(520,780,.1,'square',.06);tone(780,1170,.14,'square',.06,.1)}
+  if(ev&64)tone(180,620,.16,'triangle',.11);
+  if(ev&512){tone(150,90,.06,'sawtooth',.06);tone(210,120,.05,'square',.04,.07)}
+  if(ev&1024)tone(120,60,.13,'triangle',.12);
+  if(ev&2048)for(let i=0;i<9;i++)tone(340+i%2*160,240,.05,'triangle',.07,i*.05);
+  if(ev&4096){tone(700,1250,.16,'square',.05);tone(860,1500,.2,'square',.04,.1)}
+  if(ev&8192)woof();
+  if(ev&16384)for(let i=0;i<4;i++)tone(900,1300,.04,'triangle',.05,i*.06);
+  if(ev&32768){tone(1400,500,.09,'square',.05);tone(900,200,.16,'sawtooth',.05,.04)}
+  if(ev&0x10000)for(let i=0;i<3;i++)tone(200-i*20,90,.05,'sawtooth',.06,i*.06);
+  if(ev&0x20000){tone(600,900,.08,'square',.06);tone(900,1500,.12,'square',.06,.08)}
+  if(ev&0x40000)tone(1500,1100,.1,'sine',.03);
+  if(ev&0x80000){tone(300,300,.09,'triangle',.1);tone(420,560,.16,'triangle',.1,.11)}
+  if(ev&0x1000000)[659,784,988,1319].forEach((f,i)=>tone(f,f*1.01,.2,'sine',.12,i*.13));
+  if(ev&0x2000000)[988,1319,1568].forEach((f,i)=>tone(f,f,.16,'triangle',.1,i*.1));
+  if(ev&0x4000000)for(let i=0;i<6;i++)tone(2400+i%3*900,1100,.035,'triangle',.05,i*.03);
+  if(ev&0x8000000){tone(1200,180,.12,'sawtooth',.12);tone(300,900,.25,'triangle',.1,.1)}
+  if(ev&0x10000000){tone(260,90,.16,'sine',.16);tone(500,760,.09,'triangle',.07,.2)}
+  if(ev&0x20000000){tone(420,640,.09,'triangle',.08);tone(640,860,.09,'triangle',.08,.1)}
+  if(ev&0x100000)for(let i=0;i<4;i++)tone(i%2?620:880,i%2?620:880,.13,'square',.08,i*.15);
+  if(ev&0x200000)[523,659,784,1047].forEach((f,i)=>tone(f,f,.14,'square',.06,i*.11));
+  if(ev&0x400000)[784,988,1319].forEach((f,i)=>tone(f,f,.11,'triangle',.1,i*.09));
+  if(ev&0x800000){tone(900,200,.16,'triangle',.07);tone(500,140,.2,'triangle',.07,.05)}
+  if(ev&128){tone(392,370,.2,'triangle',.1);tone(330,311,.2,'triangle',.1,.2);tone(262,196,.5,'triangle',.1,.4)}
+}
+let flashing;
+function flash(text,good,ms=1100){const f=$('flash');f.textContent=text;f.className='on'+(good?' good':'');clearTimeout(flashing);flashing=setTimeout(()=>f.className=f.className.replace('on',''),ms)}
+// Buttons and bars follow the scene.
+let scene=-1,round=0;
+function stage(){const s=st();if(s[S.scene]===scene&&s[S.round]===round)return;const was=scene;scene=s[S.scene];
+  document.body.classList.toggle('town',scene!==CHASE&&scene!==3);won=scene===3&&playing;
+  if(!playing){round=s[S.round];return}
+  if(scene===2)flash('התאהבת!',false,1500);else if(scene===CHASE)flash('תשיג אותה!',false,1200);else if(scene===TOWN&&(was!==TOWN||s[S.round]!==round))flash(s[S.leash]?'יוצאים לטיול':'שכונה '+s[S.round],true);
+  if(scene!==was)up();round=s[S.round]}
+function start(){goOn=false;fresh();scene=-1;playing=true;over=false;held=pressed=actHeld=actPressed=false;$('card').hidden=$('intro').hidden=true;$('pad').hidden=false;document.body.classList.remove('menu')}
+function end(victory){const s=st()[S.score],rec=s>best;$('flash').className='';if(rec){best=s;try{localStorage.setItem('leash-best',s)}catch{}}
+  over=true;playing=false;$('title').textContent=victory?'ניצחת':'נתפסת';$('sub').textContent='בלאגן: '+s.toLocaleString('he')+(rec?', שיא חדש':', שיא: '+best.toLocaleString('he'));
+  const v=st();$('report').innerHTML=[['פחים שחיסלת',S.bins],['יונים שהברחת',S.birds],['אנשים שלכלכת',S.people],['דברים ששברת',S.smash],['התפלשויות בבוץ',S.rolls],['ערוגות שחפרת',S.digs],['פיקניקים שגנבת',S.steals],['כלבות שהשגת',S.loves]].map(([t,i])=>`<li><span>${t}</span><b>${v[i]}</b></li>`).join('');
+  $('rules').hidden=true;$('report').hidden=false;$('go').textContent=victory?'לשכונה הבאה':'לנסות שוב';$('card').hidden=$('intro').hidden=false;$('pad').hidden=true;document.body.classList.add('menu');up()}
+// After a win the game waits; go on with the score in the next neighborhood.
+let goOn=false;
+function next(){goOn=true;over=won=false;playing=true;$('card').hidden=$('intro').hidden=true;$('pad').hidden=false;document.body.classList.remove('menu')}
+const text=(id,t)=>{const n=$(id);if(n.textContent!==t)n.textContent=t};
+function hud(){const s=st(),town=scene===TOWN||scene===2,walk=town&&s[S.leash]===1,p=walk?s[S.tension]:town?s[S.alert]/10:s[S.gap]/256;stage();
+  text('score',playing||over?s[S.score].toLocaleString('he'):'');$('combo').hidden=!playing||s[S.combo]<2;text('combo','×'+s[S.combo]);
+  text('what',walk?'כמה חזק מושכים':town?'החשד של הבעלים':'המרחק מהבעלים');text('best',walk?(s[S.lean]===2?'הבעלים נגררת':s[S.lean]===1?'תמשיכו למשוך!':s[S.bend]?'הבעלים מרימה':'הולכים ביחד'):town&&s[S.mode2]===3?'היא רודפת!':s[S.wet]&&town?'שוחים':s[S.hidden]&&town?'מתחבאים בשיח':town?`עצים: ${s[S.marks]} מתוך ${Math.min(4+s[S.round],12)}`:'שכונה '+s[S.round]);
+  text('goal',walk?(s[S.peed]?s[S.poops]?s[S.picked]?'תמשכו לברוח!':'הבעלים מנקה':'עכשיו קקי':'מצאו עץ לפיפי'):town?s[S.here]===1?'היא בדרך אליכם':'להרשים אותה: '+s[S.impress]+'%':'הדרך אליה');
+  $('fill').style.width=p+'%';$('fill').className=(town?p>25:p<34)?'near':'';$('mud').style.width=(walk?((s[S.peed]>0)+(s[S.poops]>0)+(s[S.picked]>0))*33.4:town?s[S.impress]:100-100*s[S.lead]/(s[S.leadMax]||1))+'%';$('mud').className=town&&s[S.here]!==1?'':'love';
+  const k=s[S.act]||s[S.ctx]||4;if($('act').dataset.k!=k){$('act').dataset.k=k;$('act').textContent=ACT[k];$('act').className=(k!==4?'on':'')+(actHeld?' down':'')}
+  if(town&&playing){const t=walk?[[8,1,Math.min(s[S.peed],1)],[9,1,Math.min(s[S.poops],1)],[10,1,Math.min(s[S.picked],1)]]:[0,1,2].map(i=>[...s.slice(S.tasks+i*3,S.tasks+i*3+3)]),key=t.join();if($('tasks').dataset.k!==key){$('tasks').dataset.k=key;$('tasks').innerHTML=t.map(([w,n,d])=>`<li class="${d>=n?'done':''}">${TASK[w]}<b>${d}/${n}</b></li>`).join('')}}}
+function tick(t){requestAnimationFrame(tick);let dt=Math.min(t-last,80);last=t;
+  // Screens report slightly uneven times; at 60 Hz take exactly one step a frame.
+  if(Math.abs(dt-1000/60)<4){dt=1000/60;if(acc>=1000/60||acc<1)acc=.5}
+  acc+=dt;let n=0;
+  try{while(acc>=1000/60&&n++<5){acc-=1000/60;
+    const push=stick[0]||stick[1]?(stick[0]+128)<<8|(stick[1]+128)<<16:0;
+    const input=playing?(held?1:0)|(pressed?2:0)|(actHeld?4:0)|(actPressed?8:0)|(goOn?16:0)|push:over?0:e.leash_bot(sp,N,1)>>>0;pressed=actPressed=false;
+    prev=SMOOTH.map(i=>st()[i]);const ev=e.leash_step(sp,N,input);if(playing){play(ev);if(ev&0x8000000)flash('הרצועה נקרעה!',false,1500);else if(ev&0x100000)flash('ראתה אותך!',false,900);else if(ev&0x2000000)flash(st()[S.here]===1?'הרשמת אותה!':'היא הריחה משהו',true,1300);else if(ev&0x400000)flash('משימה הושלמה',true,900);
+      if(st()[S.scene]!==3)goOn=false;else if(st()[S.scene_t]===100&&!goOn)end(true);if(ev&128)end(false)}else if(!over&&st()[S.mode])fresh()}
+  // Draw between the last two steps, so 90 and 120 Hz screens move evenly too.
+  const w=c.width,k=Math.min(acc*60/1000,1),r=new Int32Array(e.memory.buffer,rp,N);r.set(st());
+  SMOOTH.forEach((i,j)=>{const d=r[i]-prev[j];r[i]=prev[j]+d*k|0});
+  e.leash_draw(rp,N,pp,w*H,w);g.putImageData(new ImageData(new Uint8ClampedArray(e.memory.buffer,pp,w*H*4).slice(),w,H),0,0);hud()}
+  catch(x){console.error(x);load(mod);playing=over=won=goOn=false;$('title').textContent='בלי רצועה';$('intro').hidden=false;$('pad').hidden=true;$('sub').textContent='משהו נתקע. אפשר להתחיל מחדש';$('go').textContent='יאללה';$('card').hidden=false}}
+const wake=()=>{try{ac??=new AudioContext();ac.resume()}catch{}};
+// Two fingers can hold two controls, so each pointer remembers its own.
+const touch=new Map(),keys=new Set();
+function press(what){wake();if(!playing){if(what==='jump'){if(over&&won)next();else if(!over||st()[S.caught]>40)start()}return}
+  if(what==='jump')held=pressed=true;else actHeld=actPressed=true;$(what).classList.add('down')}
+function lift(what){if(what==='stick')steer(0,0);else{if(what==='jump')held=false;else actHeld=false;$(what).classList.remove('down')}}
+function up(){lift('jump');lift('act');steer(0,0);touch.clear();keys.clear()}
+// x and y from -1 to 1
+function steer(x,y){const l=Math.max(1,Math.hypot(x,y));x/=l;y/=l;stick=[Math.round(x*120),Math.round(y*120)];$('knob').style.transform=`translate(${x*36}px,${y*36}px)`}
+addEventListener('pointerdown',x=>{if(x.target.closest('#sound')){wake();return}if(!playing){if(x.target.closest('#stage,#go'))press('jump');return}
+  const town=document.body.classList.contains('town'),w=x.target.closest('#act')?'act':town?'stick':'jump';
+  if(w==='stick'){if([...touch.values()].some(t=>t.w==='stick'))return;const r=$('stick').getBoundingClientRect(),on=x.target.closest('#stick');
+    // on the picture the stick starts under the finger
+    touch.set(x.pointerId,{w,x:on?r.x+r.width/2:x.clientX,y:on?r.y+r.height/2:x.clientY});drag(x);return}
+  touch.set(x.pointerId,{w});press(w)});
+function drag(x){const t=touch.get(x.pointerId);if(t?.w==='stick')steer((x.clientX-t.x)/42,(x.clientY-t.y)/42)}
+addEventListener('pointermove',drag);
+// Where the first touch is swallowed, a plain click still starts the game.
+$('go').addEventListener('click',()=>{if(!playing&&!document.body.classList.contains('wait'))press('jump');lift('jump')});
+for(const n of['pointerup','pointercancel'])addEventListener(n,x=>{const t=touch.get(x.pointerId);touch.delete(x.pointerId);if(t&&![...touch.values()].some(o=>o.w===t.w))lift(t.w)});
+addEventListener('blur',up);
+const DIR={ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1],ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0]};
+const roam=()=>playing&&document.body.classList.contains('town');
+const key=x=>roam()?(['Space','Enter','KeyX','ShiftLeft','ShiftRight'].includes(x.code)?'act':DIR[x.code]?'stick':''):['Space','ArrowUp','KeyW','Enter'].includes(x.code)?'jump':['ArrowDown','KeyS','KeyX','ShiftLeft','ShiftRight'].includes(x.code)?'act':'';
+const byKeys=()=>steer(...[...keys].reduce((a,k)=>[a[0]+DIR[k][0],a[1]+DIR[k][1]],[0,0]));
+addEventListener('keydown',x=>{const w=key(x);if(!w||x.target.closest?.('#sound,#dogs')&&(x.code==='Space'||x.code==='Enter'))return;x.preventDefault();if(x.repeat)return;if(w==='stick'){keys.add(x.code);byKeys()}else press(w)});
+addEventListener('keyup',x=>{if(keys.delete(x.code)){byKeys();return}const w=key(x);if(w&&w!=='stick')lift(w)});addEventListener('contextmenu',x=>x.preventDefault());
+const label=()=>{$('sound').textContent=sound?'צליל פועל':'צליל כבוי';$('sound').setAttribute('aria-pressed',sound)};
+$('sound').onclick=()=>{sound=!sound;label();try{localStorage.setItem('leash-sound',sound?1:0)}catch{}};
+addEventListener('resize',size);
+$('dogs').innerHTML=DOGS.map((n,i)=>`<button id="dog${i}" aria-pressed="${i===skin}"><canvas width="72" height="52"></canvas><span>${n}</span></button>`).join('');
+DOGS.forEach((_,i)=>$('dog'+i).onclick=()=>pick(i));
+let mod;label();size();
+WebAssembly.compile(bytes).then(m=>{mod=m;load(m);document.body.classList.remove('wait');last=performance.now();requestAnimationFrame(tick)}).catch(x=>{console.error(x);document.body.classList.add('wait')});
+}
+</script></body></html>

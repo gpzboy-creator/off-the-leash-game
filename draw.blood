@@ -1,0 +1,1151 @@
+/// The picture: every pixel of the game is painted here, in software.
+/// Colors are 0xAABBGGRR, the byte order of a canvas.
+namespace draw
+
+pub const H: i32 = 224
+pub const GROUND: i32 = 182      // first row of the pavement
+const S: i32 = 64            // side of the scratch square for a character
+const INK: u32 = 0xff32_1f1d
+
+@derive(Copy)
+pub struct Pic {
+    pub w: i32
+    pub h: i32
+    pub dy: i32 = 0        // everything is moved down by this
+    pub mirror: bool = false  // and flipped left to right about `axis`
+    pub axis: i32 = 0
+    pub sheer: bool = false   // only every other pixel, to see through
+}
+
+pub fn rgb(c: u32) -> u32 {
+    0xff00_0000 | ((c & 0xff) << 16) | (c & 0xff00) | ((c >> 16) & 0xff)
+}
+
+@inline
+pub fn put(mut px: [u32], p: Pic, x0: i32, y0: i32, c: u32) {
+    let x: i32 = if p.mirror { p.axis - x0 } else { x0 }
+    let y = y0 + p.dy
+    if x >= 0 && x < p.w && y >= 0 && y < p.h && (!p.sheer || (x + y) % 2 == 0) { px[(y * p.w + x).to_u64()] = c }
+}
+
+pub fn rect(mut px: [u32], p: Pic, left: i32, top: i32, w: i32, h: i32, c: u32) {
+    let x: i32 = if p.mirror { p.axis - left - w + 1 } else { left }
+    let y = top + p.dy
+    let x0 = std.num.max(x, 0)
+    let x1 = std.num.min(x + w, p.w)
+    let y0 = std.num.max(y, 0)
+    let y1 = std.num.min(y + h, p.h)
+    let yy: i32 = y0
+    while yy < y1 {
+        let xx: i32 = x0
+        while xx < x1 {
+            if !p.sheer || (xx + yy) % 2 == 0 { px[(yy * p.w + xx).to_u64()] = c }
+            xx += 1
+        }
+        yy += 1
+    }
+}
+
+pub fn oval(mut px: [u32], p: Pic, cx: i32, cy: i32, rx: i32, ry: i32, c: u32) {
+    let limit = rx * rx * ry * ry + rx * ry * (rx + ry) / 2
+    let y: i32 = 0 - ry
+    while y <= ry {
+        let x: i32 = 0 - rx
+        while x <= rx {
+            if x * x * ry * ry + y * y * rx * rx <= limit { put(mut px, p, cx + x, cy + y, c) }
+            x += 1
+        }
+        y += 1
+    }
+}
+
+/// A soft shadow: darkens whatever is there.
+pub fn shade(mut px: [u32], p: Pic, cx: i32, cy: i32, rx: i32, ry: i32) {
+    let mid: i32 = if p.mirror { p.axis - cx } else { cx }
+    let limit = rx * rx * ry * ry + rx * ry * (rx + ry) / 2
+    let y: i32 = 0 - ry
+    while y <= ry {
+        let x: i32 = 0 - rx
+        while x <= rx {
+            let sx = mid + x
+            let sy = cy + p.dy + y
+            if x * x * ry * ry + y * y * rx * rx <= limit && sx >= 0 && sx < p.w && sy >= 0 && sy < p.h {
+                let i = (sy * p.w + sx).to_u64()
+                let c = px[i]
+                // three quarters of each channel
+                px[i] = 0xff00_0000 | (((c >> 2) & 0x3f_3f3f) + ((c >> 1) & 0x7f_7f7f))
+            }
+            x += 1
+        }
+        y += 1
+    }
+}
+
+/// A line `t` pixels thick.
+pub fn line(mut px: [u32], p: Pic, x0: i32, y0: i32, x1: i32, y1: i32, t: i32, c: u32) {
+    let dx = x1 - x0
+    let dy = y1 - y0
+    let n = std.num.max(std.num.max(abs(dx), abs(dy)), 1)
+    let i: i32 = 0
+    while i <= n {
+        rect(mut px, p, x0 + dx * i / n - t / 2, y0 + dy * i / n - t / 2, t, t, c)
+        i += 1
+    }
+}
+
+fn abs(v: i32) -> i32 { if v < 0 { 0 - v } else { v } }
+
+/// Sine of a/256 of a turn, from -256 to 256.
+pub fn wave(a0: i32) -> i32 {
+    let a = ((a0 % 256) + 256) % 256
+    if a < 128 { a * (128 - a) / 16 } else { 0 - (a - 128) * (256 - a) / 16 }
+}
+
+@overflow(wrap)
+pub fn hash(n: i32) -> u32 {
+    let h: u32 = n.to_u32() * 2654435761
+    h = (h ^ (h >> 15)) * 2246822519
+    h ^ (h >> 13)
+}
+
+/// Draw a character from its scratch square, turned and with a dark outline.
+/// (ox, oy) is the point of the square that lands on (cx, cy).
+fn stamp(tmp: [u32], mut px: [u32], p: Pic, ox: i32, oy: i32, cx: i32, cy: i32, turn: i32, sy: i32) {
+    let c = wave(turn + 64)
+    let s = wave(turn)
+    let y: i32 = -34
+    while y <= 34 {
+        let x: i32 = -34
+        while x <= 34 {
+            let yy = y * 256 / sy
+            let u = ox + (x * c + yy * s) / 256
+            let v = oy + (yy * c - x * s) / 256
+            if u >= 1 && u < S - 1 && v >= 1 && v < S - 1 {
+                let i = v * S + u
+                let t = tmp[i.to_u64()]
+                if t != 0 {
+                    put(mut px, p, cx + x, cy + y, t)
+                } else if tmp[(i - 1).to_u64()] != 0 || tmp[(i + 1).to_u64()] != 0 || tmp[(i - S).to_u64()] != 0 || tmp[(i + S).to_u64()] != 0 {
+                    put(mut px, p, cx + x, cy + y, INK)
+                }
+            }
+            x += 1
+        }
+        y += 1
+    }
+}
+
+fn sky(mut px: [u32], p: Pic) {
+    let bands: [u32; 9] = [0x3fa7c4, 0x55b3c9, 0x6dc0cd, 0x88ccd0, 0xa4d8d2, 0xc0e2d2, 0xdaead0, 0xeeeecb, 0xf8ecc2]
+    let y: i32 = 0
+    while y < GROUND {
+        let at = y * 8 * 16 / GROUND
+        let k = at / 16
+        let f = at % 16
+        let x: i32 = 0
+        while x < p.w {
+            // 2x2 ordered dither between neighboring bands
+            let d = ((x & 1) * 8 + ((x ^ y) & 1) * 4) + 2
+            let b: i32 = if f > d { k + 1 } else { k }
+            px[(y * p.w + x).to_u64()] = rgb(bands[std.num.min(b, 8).to_u64()])
+            x += 1
+        }
+        y += 1
+    }
+    oval(mut px, p, p.w * 3 / 4, 46, 17, 17, rgb(0xfff3c4))
+    oval(mut px, p, p.w * 3 / 4, 46, 13, 13, rgb(0xfffbe6))
+}
+
+fn clouds(mut px: [u32], p: Pic, cam: i32) {
+    let k: i32 = cam / 14 / 130
+    while k * 130 - cam / 14 < p.w + 40 {
+        let h = hash(k + 91)
+        let x = k * 130 - cam / 14 + (h % 40).to_i32()
+        let y = 22 + (h / 64 % 44).to_i32()
+        let c = rgb(0xfbf8e8)
+        oval(mut px, p, x, y, 18, 5, c)
+        oval(mut px, p, x - 5, y - 5, 9, 6, c)
+        oval(mut px, p, x + 7, y - 3, 8, 5, c)
+        rect(mut px, p, x - 14, y + 3, 28, 2, rgb(0xd5e6dc))
+        k += 1
+    }
+}
+
+fn towers(mut px: [u32], p: Pic, cam: i32) {
+    let off = cam / 7
+    let k: i32 = off / 38
+    while k * 38 - off < p.w {
+        let h = hash(k + 5)
+        let x = k * 38 - off
+        let t = 44 + (h % 58).to_i32()
+        let w = 20 + (h / 128 % 16).to_i32()
+        rect(mut px, p, x, GROUND - t, w, t, rgb(0x9fcfcd))
+        rect(mut px, p, x + w - 5, GROUND - t, 5, t, rgb(0x8dc1c3))
+        let y: i32 = GROUND - t + 5
+        while y < GROUND {
+            rect(mut px, p, x + 3, y, w - 11, 1, rgb(0xb9dcd5))
+            y += 5
+        }
+        k += 1
+    }
+}
+
+/// White apartment blocks with rounded balconies and water tanks on the roof.
+pub fn houses(mut px: [u32], p: Pic, cam: i32) {
+    let off = cam / 3
+    let k: i32 = off / 86
+    while k * 86 - off < p.w {
+        let h = hash(k + 17)
+        let x = k * 86 - off
+        let floors = 3 + (h % 3).to_i32()
+        let w = 66 + (h / 16 % 14).to_i32()
+        let top = GROUND - 8 - floors * 19
+        let tint: u32 = match h / 256 % 4 {
+            0 => 0xf6efdd,
+            1 => 0xf3dfc0,
+            2 => 0xefe9e0,
+            _ => 0xf2d3bd,
+        }
+        rect(mut px, p, x, top, w, GROUND - top, rgb(tint))
+        rect(mut px, p, x + w - 9, top, 9, GROUND - top, rgb(0xcdbfa6))
+        rect(mut px, p, x - 1, top - 3, w + 2, 3, rgb(0xfffaf0))
+        // solar panel and water tank
+        rect(mut px, p, x + 12, top - 12, 12, 7, rgb(0xfdfdfa))
+        rect(mut px, p, x + 12, top - 7, 12, 2, rgb(0xc9d4d4))
+        line(mut px, p, x + 26, top - 4, x + 36, top - 10, 2, rgb(0x2f5f7c))
+        rect(mut px, p, x + 14, top - 5, 1, 2, INK)
+        rect(mut px, p, x + 22, top - 5, 1, 2, INK)
+        let f: i32 = 0
+        while f < floors {
+            let y = top + 4 + f * 19
+            let left = (h >> 9) & 1 == 0
+            let bx: i32 = if left { x + 3 } else { x + w - 44 }
+            let wx: i32 = if left { x + 40 } else { x + 5 }
+            rect(mut px, p, wx, y + 1, 14, 9, rgb(0x4d8794))
+            rect(mut px, p, wx, y + 1, 14, 3, rgb(0x78adb2))
+            rect(mut px, p, wx + 6, y + 1, 1, 9, rgb(tint))
+            rect(mut px, p, bx + 2, y, 28, 10, rgb(0x6b7f83))
+            rect(mut px, p, bx + 7, y + 1, 9, 9, rgb(0x3f6a77))
+            rect(mut px, p, bx, y + 8, 32, 7, rgb(0xfffaf0))
+            rect(mut px, p, bx, y + 14, 32, 1, rgb(0xbfae92))
+            put(mut px, p, bx, y + 8, rgb(0x6b7f83))
+            put(mut px, p, bx + 31, y + 8, rgb(0x6b7f83))
+            if (hash(k * 7 + f) & 3) == 0 {
+                oval(mut px, p, bx + 24, y + 7, 5, 3, rgb(0x3f8a58))
+                put(mut px, p, bx + 23, y + 5, rgb(0xe8508a))
+                put(mut px, p, bx + 26, y + 6, rgb(0xe8508a))
+            }
+            f += 1
+        }
+        k += 1
+    }
+}
+
+/// A street tree: its foot at (x, GROUND), its crown around `y`.
+pub fn tree(mut px: [u32], p: Pic, x: i32, y: i32) {
+    line(mut px, p, x, GROUND, x + 1, y, 6, rgb(0x6d4a3a))
+    line(mut px, p, x - 1, GROUND, x, y, 2, rgb(0x8d6448))
+    line(mut px, p, x, y + 22, x + 13, y + 6, 3, rgb(0x6d4a3a))
+    let dark = rgb(0x1f5f4a)
+    let mid = rgb(0x2f7d56)
+    let lit = rgb(0x5aa866)
+    oval(mut px, p, x, y, 25, 15, dark)
+    oval(mut px, p, x - 14, y + 4, 14, 10, dark)
+    oval(mut px, p, x + 16, y + 3, 15, 11, dark)
+    oval(mut px, p, x - 2, y - 4, 21, 11, mid)
+    oval(mut px, p, x + 14, y - 1, 12, 8, mid)
+    oval(mut px, p, x - 15, y, 10, 7, mid)
+    oval(mut px, p, x + 3, y - 9, 11, 4, lit)
+    oval(mut px, p, x - 14, y - 4, 6, 2, lit)
+    oval(mut px, p, x + 17, y - 5, 5, 2, lit)
+}
+
+fn trees(mut px: [u32], p: Pic, cam: i32) {
+    let off = cam * 2 / 3
+    rect(mut px, p, 0, GROUND - 11, p.w, 11, rgb(0x2d7352))
+    let b: i32 = 0 - off % 12
+    while b < p.w + 8 {
+        oval(mut px, p, b, GROUND - 11, 7, 4, rgb(0x2d7352))
+        oval(mut px, p, b - 1, GROUND - 13, 3, 1, rgb(0x4f9a63))
+        b += 12
+    }
+    let k: i32 = off / 124
+    while k * 124 - off < p.w + 40 {
+        let h = hash(k + 33)
+        let x = k * 124 - off + (h % 40).to_i32()
+        let y = GROUND - 58 - (h / 64 % 14).to_i32()
+        tree(mut px, p, x, y)
+        k += 1
+    }
+}
+
+fn street(mut px: [u32], p: Pic, cam: i32) {
+    rect(mut px, p, 0, GROUND, p.w, 24, rgb(0xeac79b))
+    rect(mut px, p, 0, GROUND, p.w, 2, rgb(0xfbe6c0))
+    rect(mut px, p, 0, GROUND + 11, p.w, 1, rgb(0xd3aa7c))
+    let x: i32 = 0 - cam % 32
+    while x < p.w + 32 {
+        rect(mut px, p, x, GROUND + 2, 1, 9, rgb(0xd3aa7c))
+        rect(mut px, p, x + 16, GROUND + 12, 1, 9, rgb(0xd3aa7c))
+        x += 32
+    }
+    // the red and white curb
+    let c: i32 = 0 - cam % 36
+    while c < p.w + 36 {
+        rect(mut px, p, c, GROUND + 21, 18, 6, rgb(0xd8453b))
+        rect(mut px, p, c + 18, GROUND + 21, 18, 6, rgb(0xfbf4e6))
+        c += 36
+    }
+    rect(mut px, p, 0, GROUND + 26, p.w, 2, rgb(0x6f5a5c))
+    rect(mut px, p, 0, GROUND + 28, p.w, H - GROUND - 28, rgb(0x4c5563))
+    let d: i32 = 0 - cam % 60
+    while d < p.w + 60 {
+        rect(mut px, p, d, H - 6, 30, 2, rgb(0xe9e2cf))
+        d += 60
+    }
+}
+
+@inline
+fn dog_pixel(f: i32, x: i32, y: i32) -> u32 {
+    if x < 0 || x >= art.W || y < 0 || y >= art.H { return 0 }
+    let i = (f * art.W * art.H + y * art.W + x).to_u32()
+    ((art.PIX[(i >> 4).to_u64()] >> ((i & 15) * 4).to_u64()) & 15).to_u32()
+}
+
+const RUN: i32 = 7
+const TUCK: i32 = 6
+const IDLE: i32 = 7
+const LOWER: i32 = 8
+const CHEW: i32 = 9
+const PADDLE: i32 = 11
+const OPEN: i32 = 12   // the run again, mouth wide open
+const SHUT: i32 = 19   // and with the mouth shut
+
+/// The clumsy dog, drawn from ovals and sticks into its scratch square. The brown
+/// one and the black one move in exactly the same way.
+fn mutt(st: [i32], mut tmp: [u32], who: i32) {
+    let black = who == 1
+    let her = who == 3
+    let q = Pic { w: S, h: S }
+    let ph = st[sim.PHASE] / 256
+    let t = st[sim.TICK]
+    let act = st[sim.ACT]
+    let at = st[sim.ACT_T]
+    let caught = st[sim.MODE] == 1
+    let eating = feeding(act) && at > 0
+    let peeing = act == sim.PEE && at > 0
+    let rolling = act == sim.WALLOW && at > 0
+    let still = caught || eating || peeing || act == sim.SHAKE || st[sim.STILL] == 1
+    let air = st[sim.Y] > 0
+    let fur: u32 = if her { rgb(0xfdf4ea) } else if black { rgb(0x31383f) } else { rgb(0xd98a3d) }
+    let back: u32 = if her { rgb(0xf0c9b8) } else if black { rgb(0x20262b) } else { rgb(0xb0652b) }
+    let far: u32 = if her { rgb(0xd9a898) } else if black { rgb(0x171b1f) } else { rgb(0x8f4f25) }
+    let pale: u32 = if her { rgb(0xffffff) } else if black { rgb(0xf4f1e8) } else { rgb(0xfae3bb) }
+    let snout: u32 = if black { rgb(0x4a545d) } else { pale }
+    let tip: u32 = if black { fur } else { pale }
+    let red: u32 = if her { rgb(0xf0509a) } else { rgb(0xe23b34) }
+    let bob: i32 = if air || still || rolling { 0 } else { wave(ph * 2) / 160 }
+
+    // legs: a loose gallop on the ground, stretched in the air, waving in the mud
+    let k = at * 14
+    let paws: i32 = if act == sim.DIG && at > 0 { wave(at * 34) * 6 / 256 } else { 0 }
+    let f1: i32 = if still { paws } else if rolling { wave(k) * 6 / 256 } else if air { 9 } else { wave(ph) * 9 / 256 }
+    let f2: i32 = if still { 2 - paws } else if rolling { wave(k + 90) * 6 / 256 } else if air { 6 } else { wave(ph + 28) * 9 / 256 }
+    let r1: i32 = if still { 0 } else if rolling { wave(k + 150) * 6 / 256 } else if air { -9 } else { wave(ph + 120) * 9 / 256 }
+    let r2: i32 = if still { 2 } else if rolling { wave(k + 40) * 6 / 256 } else if air { -6 } else { wave(ph + 148) * 9 / 256 }
+    let up1: i32 = if still { 0 } else if rolling { 2 } else if air { 5 } else { std.num.max(wave(ph + 64), 0) / 50 }
+    let up2: i32 = if still { 0 } else if rolling { 2 } else if air { 4 } else { std.num.max(wave(ph + 184), 0) / 50 }
+    line(mut tmp, q, 39, 36, 39 + f2, 47 - up1, 3, far)
+    line(mut tmp, q, 23, 36, 23 + r2, 47 - up2, 3, far)
+
+    let wag: i32 = wave(t * 14) / 80
+    line(mut tmp, q, 19, 31 + bob, 13, 25 + bob + wag / 2, 3, back)
+    line(mut tmp, q, 13, 25 + bob + wag / 2, 11, 20 + bob + wag, 3, tip)
+
+    oval(mut tmp, q, 28, 33 + bob, 11, 6, fur)
+    oval(mut tmp, q, 37, 32 + bob, 6, 7, fur)
+    oval(mut tmp, q, 27, 30 + bob, 9, 3, back)
+    if black { rect(mut tmp, q, 22, 28 + bob, 11, 1, rgb(0x56616b)) }
+    oval(mut tmp, q, 39, 35 + bob, if black { 3 } else { 4 }, 4, pale)
+    if !black { rect(mut tmp, q, 24, 38 + bob, 11, 1, pale) }
+    line(mut tmp, q, 37, 37, 37 + f1, 47 - up1, 4, fur)
+    if peeing {
+        line(mut tmp, q, 22, 35, 13, 38, 4, fur)
+        line(mut tmp, q, 13, 38, 8, 35, 3, fur)
+    } else {
+        line(mut tmp, q, 22, 36, 22 + r1, 47 - up2, 4, fur)
+    }
+    rect(mut tmp, q, 36 + f1, 47 - up1, 5, 2, pale)
+    if peeing { rect(mut tmp, q, 5, 33, 3, 4, pale) } else { rect(mut tmp, q, 21 + r1, 47 - up2, 5, 2, pale) }
+
+    // head: up for a bark, down in the bin, otherwise bobbing along
+    let bark = muzzle(act, at)
+    let lift: i32 = if bark == OPEN { -2 } else if bark == SHUT { 1 } else { 0 }
+    let hx: i32 = if eating { 47 } else { 45 }
+    let hy: i32 = if eating { 26 + std.num.min(at / 2, 4) + at / 7 % 2 } else { 21 + bob + lift }
+    line(mut tmp, q, 39, 29 + bob, hx - 2, hy + 2, 7, fur)
+    line(mut tmp, q, 38, 25 + bob, 45, 29 + bob, 3, red)
+    rect(mut tmp, q, 44, 31 + bob, 2, 1, rgb(0xffd44f))
+    oval(mut tmp, q, hx, hy, 6, 6, fur)
+    if black { rect(mut tmp, q, hx - 2, hy - 6, 5, 1, rgb(0x56616b)) }
+    if eating {
+        rect(mut tmp, q, hx - 1, hy + 4, 6, 7, snout)
+    } else {
+        rect(mut tmp, q, hx + 3, hy, 8, 5, snout)
+        rect(mut tmp, q, hx + 4, hy - 1, 5, 1, snout)
+        rect(mut tmp, q, hx + 10, hy - 1, 3, 3, INK)
+        if black { put(mut tmp, q, hx + 11, hy - 1, rgb(0x9aa5ae)) }
+        if bark == OPEN {
+            // the jaw drops: red inside, a row of teeth, tongue
+            rect(mut tmp, q, hx + 3, hy + 4, 7, 6, rgb(0xa8283a))
+            rect(mut tmp, q, hx + 5, hy + 4, 2, 2, rgb(0xffffff))
+            rect(mut tmp, q, hx + 8, hy + 4, 2, 2, rgb(0xffffff))
+            rect(mut tmp, q, hx + 4, hy + 7, 4, 2, rgb(0xf0718a))
+            line(mut tmp, q, hx + 2, hy + 7, hx + 8, hy + 10, 2, snout)
+        } else if bark == SHUT {
+            rect(mut tmp, q, hx + 4, hy + 4, 6, 1, INK)
+        } else if !caught && st[sim.STUN] == 0 {
+            rect(mut tmp, q, hx + 4, hy + 5, 5, 1, INK)
+            rect(mut tmp, q, hx + 3, hy + 6, 4, 3 + wave(t * 10) / 200, rgb(0xf0718a))
+        }
+    }
+    if st[sim.STUN] > 0 || rolling {
+        line(mut tmp, q, hx + 1, hy - 3, hx + 4, hy, 1, if black { rgb(0xffffff) } else { INK })
+        line(mut tmp, q, hx + 4, hy - 3, hx + 1, hy, 1, if black { rgb(0xffffff) } else { INK })
+    } else {
+        rect(mut tmp, q, hx + 2, hy - 3, 2, 3, if black { rgb(0xffc94a) } else { INK })
+        put(mut tmp, q, hx + 2, hy - 3, rgb(0xffffff))
+        if black { put(mut tmp, q, hx + 3, hy - 2, INK) }
+    }
+    let flap: i32 = if air || bark == OPEN { -6 } else { wave(ph + 40) / 80 }
+    line(mut tmp, q, hx - 4, hy - 4, hx - 8, hy + 2 + flap, 5, back)
+    line(mut tmp, q, hx - 8, hy + 2 + flap, hx - 9, hy + 4 + flap, 4, far)
+    if her {
+        // a bow, and lashes
+        rect(mut tmp, q, hx - 6, hy - 9, 4, 5, red)
+        rect(mut tmp, q, hx, hy - 9, 4, 5, red)
+        rect(mut tmp, q, hx - 2, hy - 8, 2, 3, rgb(0xffb3d6))
+        rect(mut tmp, q, hx + 4, hy - 5, 2, 1, INK)
+    }
+}
+
+/// The clumsy dog's pixel with its outline, or 0.
+fn mutt_pixel(tmp: [u32], x: i32, y: i32) -> u32 {
+    if x < 1 || x >= S - 1 || y < 1 || y >= S - 1 { return 0 }
+    let i = y * S + x
+    let c = tmp[i.to_u64()]
+    if c != 0 { return c }
+    if tmp[(i - 1).to_u64()] != 0 || tmp[(i + 1).to_u64()] != 0 || tmp[(i - S).to_u64()] != 0 || tmp[(i + S).to_u64()] != 0 { return INK }
+    0
+}
+
+/// The other dog. `x` is the middle of her body; `y` how high she jumps.
+pub fn lady(mut px: [u32], p: Pic, x: i32, y: i32, t: i32, still: bool) {
+    let own: [i32; 48] = [0i32; 48]
+    own[sim.TICK] = t
+    own[sim.PHASE] = t * 3300 % 65536
+    own[sim.Y] = y * 256
+    own[sim.STILL] = if still { 1 } else { 0 }
+    let tmp: [u32; 4096] = [0u32; 4096]
+    mutt(own, mut tmp, 3)
+    shade(mut px, p, x, GROUND + 9, std.num.max(20 - y / 5, 8), 2)
+    let v: i32 = -33
+    while v < 31 {
+        let u: i32 = -32
+        while u < 32 {
+            let c = mutt_pixel(tmp, 32 + u, 33 + v)
+            if c != 0 { put(mut px, p, x + u, GROUND + 10 - 16 - y + v, c) }
+            u += 1
+        }
+        v += 1
+    }
+}
+
+pub fn heart(mut px: [u32], p: Pic, x: i32, y: i32, big: bool) {
+    let rows: [u32; 7] = [0x36, 0x7f, 0x7f, 0x7f, 0x3e, 0x1c, 0x08]
+    let k: i32 = if big { 2 } else { 1 }
+    for r: i32 in 0i32..7 {
+        for b: i32 in 0i32..7 {
+            if rows[r.to_u64()] >> b.to_u32() & 1 == 1 { rect(mut px, p, x + (b - 3) * k, y + (r - 3) * k, k, k, rgb(0xf0407f)) }
+        }
+    }
+    rect(mut px, p, x - 2 * k, y - 2 * k, k, k, rgb(0xffc2dc))
+}
+
+/// Hearts rising from a point.
+pub fn hearts(mut px: [u32], p: Pic, x: i32, y: i32, t: i32) {
+    for i: i32 in 0i32..5 {
+        let age = (t + i * 11) % 55
+        heart(mut px, p, x + wave(t * 3 + i * 60) / 26 + i * 7 - 14, y - age * 3 / 4, i % 2 == 0)
+    }
+}
+
+/// The PixelLab dog while it runs or stands; its mischief is the clumsy dog's own.
+/// Returns its frame, or -1 when it has none for what the dog is doing.
+fn pup_frame(st: [i32]) -> i32 {
+    if st[sim.SKIN] != 3 || st[sim.MODE] == 1 || st[sim.ACT] != 0 || st[sim.STUN] > 0 { return -1 }
+    let first = st[sim.LOOK] * pup.PER_VIEW
+    if st[sim.STILL] == 1 {
+        // seen from the side the clumsy dog wags and pants
+        return if st[sim.LOOK] == 0 { -1 } else { first }
+    }
+    if st[sim.SCENE] == 1 { return first + 1 + st[sim.GAIT] * 8 / 65536 }
+    if st[sim.FLIP] > 0 { return 5 }
+    5 + st[sim.PHASE] * 4 / 65536
+}
+
+fn pup_pixel(f: i32, x: i32, y: i32, dirt: i32, leaves: i32, soak: i32) -> u32 {
+    if x < 0 || x >= pup.W || y < 0 || y >= pup.H { return 0 }
+    let i = (f * pup.W * pup.H + y * pup.W + x).to_u32()
+    let k = ((pup.PIX[(i >> 4).to_u64()] >> ((i & 15) * 4).to_u64()) & 15).to_u32()
+    if k == 0 { return 0 }
+    let c = rgb(pup.PAL[k.to_u64()])
+    if k >= pup.CLEAN_FROM { c } else { grubby(c, x, y - 8, dirt, leaves, soak) }
+}
+
+fn move_pixel(f: i32, x: i32, y: i32, dirt: i32, leaves: i32, soak: i32) -> u32 {
+    if x < 0 || x >= pup.W || y < 0 || y >= pup.H { return 0 }
+    let i = (f * pup.W * pup.H + y * pup.W + x).to_u32()
+    let k = ((moves.PIX[(i >> 4).to_u64()] >> ((i & 15) * 4).to_u64()) & 15).to_u32()
+    if k == 0 { return 0 }
+    let c = rgb(moves.PAL[(if f < 32 { k } else { k + 16 }).to_u64()])
+    if k >= pup.CLEAN_FROM { c } else { grubby(c, x, y - 8, dirt, leaves, soak) }
+}
+
+/// The loose leash, streaming away from where the dog is going.
+fn stream(st: [i32], mut px: [u32], p: Pic, x: i32, neck: i32) {
+    let look = st[sim.LOOK]
+    let dx: i32 = if look == 2 || look == 3 { 0 } else { -5 }
+    let dy: i32 = match look {
+        1 => 4,
+        2 => 5,
+        3 => -5,
+        4 => -3,
+        _ => 0,
+    }
+    let still = st[sim.STILL] == 1
+    for i: i32 in 0i32..(if still { 30 } else { 52 }) {
+        let sway = wave(st[sim.TICK] * 9 - i * 8) * i / 1900
+        let across: i32 = if dx == 0 { sway } else { 0 }
+        let along: i32 = if dx == 0 { 0 } else { sway }
+        rect(mut px, p, x + i * dx / 6 + across, neck + i * dy / 6 + i / 7 + along, 2, 2, rgb(0xe23b34))
+    }
+}
+
+/// The chosen dog, with its red leash behind it.
+/// Which frame of shaking, rolling or swimming shows the dog now, or -1.
+fn move_frame(st: [i32]) -> i32 {
+    let skin = st[sim.SKIN]
+    if skin == 2 || st[sim.MODE] == 1 || st[sim.STUN] > 0 { return -1 }
+    let set: i32 = if skin == 0 { 0 } else { 32 }
+    let act = st[sim.ACT]
+    let at = st[sim.ACT_T]
+    if act == sim.SHAKE && at > 0 { return set + 1 + at / 2 % 6 }
+    if act == sim.WALLOW && at > 0 {
+        let k: i32 = if at < 5 { 0 } else if at < 10 { 1 } else if at < 50 { 2 + at / 5 % 4 } else if at < 55 { 6 } else { 7 }
+        return set + 8 + k
+    }
+    if act == sim.POOP && at > 0 {
+        let k: i32 = if at < 5 { 0 } else if at < 10 { 1 } else if at < 52 { 2 + at / 7 % 5 } else { 7 }
+        return set + 24 + k
+    }
+    if act == 0 && st[sim.SCENE] == game.TOWN && st[town.WET] == 1 && st[town.HOP_T] == 0 && (skin != 3 || st[sim.LOOK] == 0) {
+        return set + 16 + st[sim.TICK] / (if st[sim.STILL] == 1 { 9 } else { 5 }) % 8
+    }
+    -1
+}
+
+/// The coat with mud, leaves and water on it, each from 0 to 100. The spots were
+/// painted once, on the standing dog, and move along with the frame.
+fn grubby(c: u32, x: i32, y: i32, dirt: i32, leaves: i32, soak: i32) -> u32 {
+    let out: u32 = c
+    // three quarters coat, one quarter deep blue
+    if soak > 25 { out = 0xff00_0000 | (((c >> 1) & 0x7f_7f7f) + ((c >> 2) & 0x3f_3f3f) - ((c >> 3) & 0x1f_1f1f) + ((rgb(0x2a6a90) >> 3) & 0x1f_1f1f)) }
+    if x < 0 || x >= coats.W || y < 0 || y >= coats.H { return out }
+    let levels: [i32; 3] = [dirt, leaves, soak * 3 / 4]
+    for k: i32 in 0i32..3 {
+        let level = levels[k.to_u64()]
+        if level > 0 {
+            let i = (k * coats.W * coats.H + y * coats.W + x).to_u32()
+            let v = ((coats.PIX[(i >> 3).to_u64()] >> ((i & 7) * 8).to_u64()) & 255).to_i32()
+            if (v & 63) * 100 < level * 62 { out = rgb(coats.PAL[(k * 4 + (v >> 6)).to_u64()]) }
+        }
+    }
+    out
+}
+
+/// One of the splashes: mud, drops, leaves or a crown of water. (x, y) is its middle.
+pub fn splash_at(mut px: [u32], p: Pic, kind: i32, frame: i32, x: i32, y: i32) {
+    let base = (kind * 6 + frame) * 5120
+    let v: i32 = 0
+    while v < 64 {
+        let u: i32 = 0
+        while u < 80 {
+            let i = (base + v * 80 + u).to_u32()
+            let k = ((splash.PIX[(i >> 4).to_u64()] >> ((i & 15) * 4).to_u64()) & 15).to_i32()
+            if k != 0 { put(mut px, p, x - 40 + u, y - 32 + v, rgb(splash.PAL[(kind * 16 + k).to_u64()])) }
+            u += 1
+        }
+        v += 1
+    }
+}
+
+pub fn dog(st: [i32], mut px: [u32], p: Pic, x: i32) {
+    let y = st[sim.Y] / 256
+    let t = st[sim.TICK]
+    let act = st[sim.ACT]
+    let at = st[sim.ACT_T]
+    let caught = st[sim.MODE] == 1
+    let flipping = st[sim.FLIP] > 0
+    let settled = (feeding(act) || act == sim.WALLOW || act == sim.PEE || act == sim.POOP) && at > 0
+    let f: i32 = if caught || act == sim.SHAKE {
+        IDLE
+    } else if (act == sim.PEE || act == sim.POOP) && settled {
+        IDLE
+    } else if settled && feeding(act) {
+        if at < 6 { LOWER } else { CHEW + at / 7 % 2 }
+    } else if settled {
+        if at / 5 % 2 == 0 { TUCK } else { PADDLE }
+    } else {
+        if st[sim.STILL] == 1 && act == 0 { IDLE } else { st[sim.PHASE] * RUN / 65536 + muzzle(act, at) }
+    }
+    let mf = move_frame(st)
+    let rolling = settled && act == sim.WALLOW && mf < 0
+    let clumsy = st[sim.SKIN] != 2
+    let tmp: [u32; 4096] = [0u32; 4096]
+    let pf = pup_frame(st)
+    if clumsy && pf < 0 && mf < 0 { mutt(st, mut tmp, if st[sim.SKIN] == 3 { 1 } else { st[sim.SKIN] }) }
+
+    let sh = std.num.max(24 - y / 5, 9)
+    shade(mut px, p, x + 34, GROUND + 9, sh, 2)
+
+    let turn: i32 = if flipping {
+        0 - (sim.FLIP_LEN - st[sim.FLIP]) * 256 / sim.FLIP_LEN
+    } else if rolling {
+        std.num.min(at * 16, 128) + wave(at * 7) / 18
+    } else {
+        0
+    }
+    // The clumsy one lands like a sack.
+    let squash: i32 = 256 - if clumsy { st[sim.SQUASH] * 8 } else { squash_of(st[sim.SQUASH]) }
+    let foot = GROUND + 10 - y
+    let cx: i32 = if rolling { x + 34 + wave(at * 9) / 60 } else if act == sim.BARK && muzzle(act, at) == OPEN { x + 33 } else { x + 34 }
+    let hips: i32 = if clumsy { 16 } else { 18 }
+    let neck: i32 = if clumsy { 22 } else { 28 }
+    let cy: i32 = if rolling { foot - hips + std.num.min(at, 6) } else { foot - hips * squash / 256 }
+
+    if caught {
+        line(mut px, p, x + 3, GROUND - 20, x + 22, GROUND - 14, 2, rgb(0xe23b34))
+        line(mut px, p, x + 22, GROUND - 14, x + 44, foot - neck, 2, rgb(0xe23b34))
+    }
+    let look = st[sim.LOOK]
+    let turned = pf >= 0 && look != 0
+    let tied = st[town.LEASH] == 1
+    if turned && !tied && (look == 3 || look == 4) { stream(st, mut px, p, x + 34, foot - 21) }
+    if !caught && !settled && !flipping && !turned && !tied {
+        // the loose end of the leash, whipping behind the dog
+        let i: i32 = 0
+        while i < 74 {
+            let ly = foot - neck + i / 7 + wave(t * 9 - i * 6) * i / 2400
+            rect(mut px, p, x + 43 - i, std.num.min(ly, GROUND + 8), 2, 2, rgb(0xe23b34))
+            i += 1
+        }
+    }
+    if st[sim.SAFE] > 0 && t / 4 % 2 == 1 && !caught { return }
+
+    let c = wave(turn + 64)
+    let s = wave(turn)
+    let dirt = st[sim.DIRT]
+    let leaves = st[town.LEAVES]
+    let soak = st[town.SOAK]
+    let shaking = act == sim.SHAKE && !caught
+    let v: i32 = -38
+    while v <= 38 {
+        let sway: i32 = if shaking { wave(at * 58 + v * 7) * 3 / 256 } else { 0 }
+        let u: i32 = -38
+        while u <= 38 {
+            let vv = v * 256 / squash
+            let ru = (u * c + vv * s) / 256
+            let rv = (vv * c - u * s) / 256
+            let fx = 34 + ru
+            let fy = 30 + rv
+            if mf >= 0 || pf >= 0 {
+                let c: u32 = if mf >= 0 { move_pixel(mf, 32 + ru, 35 + rv, dirt, leaves, soak) } else { pup_pixel(pf, 32 + ru, 35 + rv, dirt, leaves, soak) }
+                if c != 0 { put(mut px, p, cx + u + sway, cy + v, c) }
+            } else if clumsy {
+                let m = mutt_pixel(tmp, 32 + ru, 33 + rv)
+                if m != 0 {
+                    let spotless = m == INK || m == rgb(0xe23b34) || m == rgb(0xffffff)
+                    put(mut px, p, cx + u + sway, cy + v, if spotless { m } else { grubby(m, 32 + ru, 27 + rv, dirt, leaves, soak) })
+                }
+            }
+            let k: u32 = if clumsy { 0 } else { dog_pixel(f, fx, fy) }
+            if k != 0 {
+                put(mut px, p, cx + u + sway, cy + v, if k == 12 || k == 13 { coat(k, fx, fy, 0) } else { grubby(coat(k, fx, fy, 0), 32 + ru, 27 + rv, dirt, leaves, soak) })
+            }
+            u += 1
+        }
+        v += 1
+    }
+
+    if turned && !tied && (look == 1 || look == 2) { stream(st, mut px, p, x + 34, foot - 21) }
+    if act == sim.BARK && !caught {
+        for from: i32 in [sim.WOOF_1, sim.WOOF_2] {
+            for lag: i32 in [0i32, 4, 8] {
+                let age = at - from - lag
+                if age >= 0 && age < 12 { ring(mut px, p, x + 58, foot - neck - 7, 9 + age * 3, if age < 7 { 2 } else { 1 }) }
+            }
+        }
+    }
+    if dirt > 60 && !shaking && t / 10 % 2 == 0 {
+        // it smells
+        let w1 = x + 20 + t / 10 % 3 * 9
+        rect(mut px, p, w1, foot - 44 - t % 10, 2, 3, rgb(0x9fbf4a))
+        rect(mut px, p, w1 + 2, foot - 47 - t % 10, 2, 3, rgb(0x9fbf4a))
+    }
+}
+
+/// Head down at something: a bin, a flowerbed, a picnic.
+fn feeding(act: i32) -> bool { act == sim.EAT || act == sim.DIG || act == sim.STEAL }
+
+/// Which head a barking dog wears: shut, open, half open, twice over.
+fn muzzle(act: i32, at: i32) -> i32 {
+    if act != sim.BARK { return 0 }
+    let t: i32 = if at >= sim.WOOF_2 - 4 { at - sim.WOOF_2 } else { at - sim.WOOF_1 }
+    if t < 0 { SHUT } else if t < 9 { OPEN } else { 0 }
+}
+
+/// The landing squash eases in and out over nine frames.
+fn squash_of(left: i32) -> i32 { left * (9 - left) * 2 }
+
+/// Mud spreads over the coat in patches, legs and belly first.
+fn coat(k: u32, x: i32, y: i32, dirt: i32) -> u32 {
+    let clean = rgb(art.PAL[k.to_u64()])
+    if dirt == 0 || k == 12 || k == 13 { return clean }
+    let patch = (hash(x / 3 * 31 + y / 3 * 197 + 5000) % 100).to_i32()
+    let near = patch - y + 24
+    if near >= dirt * 125 / 100 { return clean }
+    if (x * 3 + y * 5) % 7 < 2 { rgb(0x9a663a) } else if k > 8 && y > 26 { rgb(0x73471f) } else { rgb(0x865530) }
+}
+
+/// Her head alone, cut round, for the sign that points to her.
+pub fn portrait(mut px: [u32], p: Pic, x: i32, y: i32) {
+    for v: i32 in -12i32..12 {
+        for u: i32 in -12i32..12 {
+            if u * u + v * v < 146 {
+                let i = ((lead.STAND + 1) * lead.W * lead.H + (v + 15) * lead.W + u + 31).to_u32()
+                let k = (lead.PIX[(i >> 4).to_u64()] >> ((i & 15) * 4).to_u64()) & 15
+                if k != 0 { put(mut px, p, x + u, y + v, rgb(lead.PAL[k])) }
+            }
+        }
+    }
+}
+
+/// The owner, one of the frames in lead.blood, with her feet at x. `tilt` leans her
+/// back, in 1/256 px for every px of height.
+pub fn owner(st: [i32], mut px: [u32], p: Pic, x: i32, frame: i32, tilt: i32) {
+    if x < -50 { return }
+    shade(mut px, p, x, GROUND + 9, 13, 3)
+    let muddy = st[sim.OWNER_T] > 0
+    let v: i32 = 0
+    while v < lead.H {
+        let off = (60 - v) * tilt / 256
+        let u: i32 = 0
+        while u < lead.W {
+            let i = (frame * lead.W * lead.H + v * lead.W + u).to_u32()
+            let k = (lead.PIX[(i >> 4).to_u64()] >> ((i & 15) * 4).to_u64()) & 15
+            if k != 0 {
+                let c = rgb(lead.PAL[k])
+                let hit = muddy && hash(u / 3 * 31 + v / 3 * 197) % 100 < 24
+                put(mut px, p, x - 32 + u - off, GROUND + 10 - 60 + v, if hit { rgb(0x7a4a26) } else { c })
+            }
+            u += 1
+        }
+        v += 1
+    }
+}
+
+/// A piece of a sound wave: an arc that opens toward the right.
+pub fn ring(mut px: [u32], p: Pic, cx: i32, cy: i32, r: i32, size: i32) {
+    let a: i32 = -30
+    while a <= 30 {
+        rect(mut px, p, cx + r * wave(a + 64) / 256, cy + r * wave(a - 8) / 256, size, size, rgb(0xffffff))
+        a += 1
+    }
+}
+
+fn mudspots(mut tmp: [u32], q: Pic) {
+    let mud = rgb(0x7a4a26)
+    let i: i32 = 0
+    while i < 22 {
+        let h = hash(i + 400)
+        let x = 17 + (h % 28).to_i32()
+        let y = 8 + (h / 64 % 44).to_i32()
+        let r = 1 + (h / 8192 % 2).to_i32()
+        let yy: i32 = y - r
+        while yy <= y + r {
+            let xx: i32 = x - r
+            while xx <= x + r {
+                // only on the figure, never on the air around it
+                if tmp[(yy * q.w + xx).to_u64()] != 0 { put(mut tmp, q, xx, yy, mud) }
+                xx += 1
+            }
+            yy += 1
+        }
+        i += 1
+    }
+}
+
+/// A passer-by: bride, businessman, grandmother, neighbor, waiter.
+pub fn person(st: [i32], mut px: [u32], p: Pic, x: i32, flag: i32, variant: i32, fright: i32) {
+    let who = variant % 5
+    let tmp: [u32; 4096] = [0u32; 4096]
+    let q = Pic { w: S, h: S }
+    let hit = flag > 0
+    let scared = fright > 0 || hit
+    let step: i32 = if scared { 0 } else { wave(st[sim.TICK] * 5 + x * 0 + who * 40) * 4 / 256 }
+    let skin: u32 = match who { 1 => rgb(0xc98a60), 3 => rgb(0x9a6242), _ => rgb(0xf0b88c) }
+    let hair: u32 = match who { 0 => rgb(0x7a4a2a), 2 => rgb(0xd9dde0), 3 => rgb(0x2b2024), _ => rgb(0x3a2a28) }
+    let top: u32 = match who { 0 => rgb(0xffffff), 1 => rgb(0xf7f5ef), 2 => rgb(0xf3a9b8), 3 => rgb(0xa9dbe8), _ => rgb(0xfbfbf8) }
+    let low: u32 = match who { 0 => rgb(0xffffff), 1 => rgb(0xe9dfc8), 2 => rgb(0xf3a9b8), 3 => rgb(0xf6d873), _ => rgb(0x2c3440) }
+    // legs or skirt
+    if who == 0 {
+        let y: i32 = 34
+        while y < 57 {
+            rect(mut tmp, q, 30 - (y - 28) / 2, y, y - 26, 1, low)
+            y += 1
+        }
+        rect(mut tmp, q, 31, 38, 1, 18, rgb(0xdfe6ea))
+        rect(mut tmp, q, 25, 44, 1, 12, rgb(0xdfe6ea))
+    } else {
+        line(mut tmp, q, 28, 38, 27 + step, 54, 4, if who == 2 { skin } else { low })
+        line(mut tmp, q, 32, 38, 33 - step, 54, 4, if who == 2 { skin } else { low })
+        rect(mut tmp, q, 23 + step, 55, 6, 2, INK)
+        rect(mut tmp, q, 29 - step, 55, 6, 2, INK)
+        if who == 2 { rect(mut tmp, q, 24, 34, 13, 11, low) }
+    }
+    oval(mut tmp, q, 30, 30, 6, 8, top)
+    if who == 1 { rect(mut tmp, q, 27, 25, 2, 9, rgb(0xd8453b)) }
+    if who == 4 { rect(mut tmp, q, 25, 32, 10, 9, rgb(0xd8453b)) }
+    // arms: thrown up when hit
+    if scared {
+        line(mut tmp, q, 26, 26, 18, 15 + flag / 4 % 2, 3, skin)
+        line(mut tmp, q, 34, 26, 42, 15 + flag / 4 % 2, 3, skin)
+    } else {
+        line(mut tmp, q, 26, 26, 23 - step, 36, 3, skin)
+        line(mut tmp, q, 34, 26, 36 + step, 36, 3, skin)
+        if who == 2 { rect(mut tmp, q, 34 + step, 36, 8, 7, rgb(0x8a4a86)) }
+        if who == 0 {
+            oval(mut tmp, q, 22, 33, 4, 3, rgb(0xe8508a))
+            oval(mut tmp, q, 21, 36, 2, 2, rgb(0x3f8a58))
+        }
+    }
+    oval(mut tmp, q, 30, 15, 6, 7, skin)
+    oval(mut tmp, q, 31, 11, 7, 5, hair)
+    if who == 0 {
+        rect(mut tmp, q, 34, 9, 4, 24, rgb(0xeef4f7))
+        rect(mut tmp, q, 26, 7, 11, 2, rgb(0xffd44f))
+    }
+    if who == 2 { oval(mut tmp, q, 35, 8, 4, 4, hair) }
+    if who == 3 { oval(mut tmp, q, 35, 16, 4, 8, hair) }
+    rect(mut tmp, q, 26, 14, 2, 2, INK)
+    if scared { rect(mut tmp, q, 26, 18, 3, 3, rgb(0x7a2430)) } else { rect(mut tmp, q, 26, 19, 3, 1, INK) }
+    if hit { mudspots(mut tmp, q) }
+    shade(mut px, p, x + 6, GROUND + 5, 10, 1)
+    let hop: i32 = if hit && flag < 20 { (20 - flag) * flag / 14 } else if fright > 10 { (30 - fright) * (fright - 10) / 12 } else { 0 }
+    stamp(tmp, mut px, p, 30, 31, x + 6, GROUND - 21 - hop, 0, 256)
+    if (hit && flag < 90) || fright > 0 {
+        rect(mut px, p, x + 4, GROUND - 68, 5, 12, INK)
+        rect(mut px, p, x + 5, GROUND - 67, 3, 6, rgb(0xffffff))
+        rect(mut px, p, x + 5, GROUND - 60, 3, 3, rgb(0xffffff))
+    }
+}
+
+pub fn pigeon(st: [i32], mut px: [u32], p: Pic, x: i32, y: i32, flag: i32, variant: i32) {
+    let g = GROUND + 8 - y
+    let t = st[sim.TICK] + variant * 13
+    let body = if variant % 3 == 0 { rgb(0xa7adb8) } else { rgb(0x7d8796) }
+    if flag == 0 {
+        let peck: i32 = if t / 12 % 3 == 0 { 4 } else { 0 }
+        oval(mut px, p, x + 5, g - 4, 5, 3, body)
+        rect(mut px, p, x + 8, g - 5, 5, 2, rgb(0x59616e))
+        rect(mut px, p, x, g - 9 + peck, 4, 4, rgb(0x4f8a86))
+        rect(mut px, p, x + 2, g - 6 + peck / 2, 3, 3, rgb(0x8a5a90))
+        put(mut px, p, x + 1, g - 8 + peck, rgb(0xff8a3f))
+        rect(mut px, p, x - 2, g - 7 + peck, 2, 1, rgb(0xf0c060))
+        rect(mut px, p, x + 4, g - 1, 1, 2, rgb(0xe8705a))
+        rect(mut px, p, x + 7, g - 1, 1, 2, rgb(0xe8705a))
+    } else {
+        let flap: i32 = if t / 3 % 2 == 0 { -7 } else { 5 }
+        oval(mut px, p, x + 5, g - 4, 5, 2, body)
+        rect(mut px, p, x + 9, g - 7, 4, 3, rgb(0x4f8a86))
+        rect(mut px, p, x + 13, g - 6, 2, 1, rgb(0xf0c060))
+        line(mut px, p, x + 5, g - 5, x + 2, g - 5 + flap, 3, rgb(0xe4e8ee))
+        line(mut px, p, x + 6, g - 5, x + 8, g - 5 + flap, 3, body)
+    }
+}
+
+pub fn thing(st: [i32], mut px: [u32], p: Pic, kind: i32, x: i32, y: i32, flag: i32) {
+    let g = GROUND + 9
+    let t = st[sim.TICK]
+    if kind == sim.MUD {
+        oval(mut px, p, x + 30, g, 31, 5, rgb(0x5f3a1c))
+        oval(mut px, p, x + 29, g - 1, 28, 4, rgb(0x85532b))
+        oval(mut px, p, x + 22, g - 2, 11, 1, rgb(0xb58250))
+        oval(mut px, p, x + 42, g + 1, 6, 1, rgb(0xa9703f))
+        let b = t / 8 % 4
+        if b < 3 { oval(mut px, p, x + 36, g - 1, b, 1, rgb(0xb58250)) }
+    } else if kind == sim.POTS {
+        if flag == 0 {
+            let i: i32 = 0
+            while i < 2 {
+                let q = x + i * 14
+                rect(mut px, p, q - 1, g - 10, 14, 11, INK)
+                rect(mut px, p, q, g - 9, 12, 9, rgb(0xd9703f))
+                rect(mut px, p, q, g - 9, 12, 2, rgb(0xf09a68))
+                rect(mut px, p, q + 9, g - 7, 3, 7, rgb(0xae4f28))
+                oval(mut px, p, q + 6, g - 14, 7, 5, rgb(0x1f5f4a))
+                oval(mut px, p, q + 5, g - 15, 5, 3, rgb(0x3f8a58))
+                rect(mut px, p, q + 2, g - 18, 3, 3, rgb(0xff6f9f))
+                rect(mut px, p, q + 8, g - 16, 3, 3, rgb(0xffcf3f))
+                i += 1
+            }
+        } else {
+            oval(mut px, p, x + 12, g - 1, 15, 3, rgb(0x5f3a1c))
+            rect(mut px, p, x, g - 5, 6, 5, rgb(0xd9703f))
+            rect(mut px, p, x + 12, g - 4, 8, 4, rgb(0xae4f28))
+            rect(mut px, p, x + 24, g - 6, 5, 6, rgb(0xd9703f))
+            oval(mut px, p, x + 9, g - 5, 5, 2, rgb(0x3f8a58))
+            rect(mut px, p, x + 20, g - 6, 3, 3, rgb(0xff6f9f))
+        }
+    } else if kind == sim.TABLE {
+        if flag == 0 {
+            rect(mut px, p, x + 12, g - 16, 4, 17, INK)
+            rect(mut px, p, x + 6, g - 1, 16, 2, INK)
+            rect(mut px, p, x - 1, g - 19, 30, 5, INK)
+            rect(mut px, p, x, g - 18, 28, 3, rgb(0xfbf4e6))
+            rect(mut px, p, x + 5, g - 25, 5, 6, rgb(0xffffff))
+            rect(mut px, p, x + 5, g - 25, 5, 1, rgb(0x6d4a3a))
+            rect(mut px, p, x + 16, g - 27, 6, 8, rgb(0xffb84a))
+            rect(mut px, p, x + 16, g - 28, 6, 2, rgb(0xffffff))
+        } else {
+            rect(mut px, p, x + 2, g - 26, 5, 27, INK)
+            rect(mut px, p, x + 3, g - 25, 3, 25, rgb(0xfbf4e6))
+            rect(mut px, p, x + 7, g - 14, 16, 3, INK)
+            rect(mut px, p, x + 21, g - 20, 3, 15, INK)
+            rect(mut px, p, x + 26, g - 4, 5, 4, rgb(0xffffff))
+            oval(mut px, p, x + 34, g, 7, 1, rgb(0xffb84a))
+        }
+    } else if kind == sim.HYDRANT {
+        shade(mut px, p, x + 6, g, 9, 2)
+        rect(mut px, p, x - 1, g - 17, 14, 18, INK)
+        rect(mut px, p, x, g - 13, 12, 13, rgb(0xe23b34))
+        rect(mut px, p, x + 2, g - 16, 8, 3, rgb(0xf26a52))
+        rect(mut px, p, x + 1, g - 13, 3, 12, rgb(0xf26a52))
+        rect(mut px, p, x + 9, g - 13, 3, 13, rgb(0xb0262b))
+        rect(mut px, p, x - 1, g - 9, 14, 3, rgb(0xfbf4e6))
+        rect(mut px, p, x, g - 1, 12, 1, rgb(0x8c1d25))
+        if flag == 1 {
+            let i: i32 = 0
+            while i < 14 {
+                let hgt = 18 + (t * 3 + i * 7) % 26
+                let sx = wave(i * 47) * (hgt - 14) / 700
+                rect(mut px, p, x + 5 + sx, g - hgt, 2, 3, rgb(0xd8f4f7))
+                i += 1
+            }
+        }
+    } else if kind == sim.BIN {
+        let tip: i32 = if flag > 0 { 1 } else { 0 }
+        shade(mut px, p, x + 8, g, 11, 2)
+        if tip == 1 {
+            rect(mut px, p, x - 5, g - 14, 25, 15, INK)
+            rect(mut px, p, x - 4, g - 13, 20, 13, rgb(0x2f7d56))
+            rect(mut px, p, x - 4, g - 13, 20, 3, rgb(0x5aa866))
+            rect(mut px, p, x + 16, g - 13, 3, 13, rgb(0x1a3d33))
+            rect(mut px, p, x + 21, g - 3, 6, 3, rgb(0xfbf4e6))
+            rect(mut px, p, x + 27, g - 5, 4, 5, rgb(0xffcf3f))
+        } else {
+            rect(mut px, p, x - 1, g - 21, 17, 22, INK)
+            rect(mut px, p, x, g - 16, 15, 16, rgb(0x2f7d56))
+            rect(mut px, p, x, g - 16, 4, 16, rgb(0x5aa866))
+            rect(mut px, p, x + 11, g - 16, 4, 16, rgb(0x1f5f4a))
+            rect(mut px, p, x - 1, g - 20, 17, 4, rgb(0x6fbf7a))
+            rect(mut px, p, x + 5, g - 11, 5, 5, rgb(0xfbf4e6))
+        }
+    } else if kind == sim.BENCH {
+        shade(mut px, p, x + 16, g, 19, 2)
+        rect(mut px, p, x + 3, g - 9, 3, 10, INK)
+        rect(mut px, p, x + 26, g - 9, 3, 10, INK)
+        rect(mut px, p, x - 1, g - 16, 34, 5, INK)
+        rect(mut px, p, x, g - 15, 32, 3, rgb(0x3d8fb5))
+        rect(mut px, p, x, g - 15, 32, 1, rgb(0x74bcd6))
+        rect(mut px, p, x - 1, g - 10, 34, 4, INK)
+        rect(mut px, p, x, g - 9, 32, 2, rgb(0x3d8fb5))
+    } else if kind == sim.SCOOTER {
+        shade(mut px, p, x + 10, g, 14, 2)
+        line(mut px, p, x - 1, g - 4, x + 3, g - 25, 4, INK)
+        line(mut px, p, x - 1, g - 4, x + 3, g - 25, 2, rgb(0xd7dde0))
+        rect(mut px, p, x, g - 6, 22, 4, INK)
+        rect(mut px, p, x + 1, g - 5, 20, 2, rgb(0x7ddc6a))
+        oval(mut px, p, x, g - 2, 3, 3, INK)
+        oval(mut px, p, x + 20, g - 2, 3, 3, INK)
+        put(mut px, p, x, g - 2, rgb(0xd7dde0))
+        put(mut px, p, x + 20, g - 2, rgb(0xd7dde0))
+        line(mut px, p, x + 13, g - 7, x + 12, g - 16, 6, INK)
+        line(mut px, p, x + 13, g - 7, x + 12, g - 16, 4, rgb(0x5a4a86))
+        oval(mut px, p, x + 12, g - 20, 6, 7, INK)
+        oval(mut px, p, x + 12, g - 20, 5, 6, rgb(0xf2784b))
+        line(mut px, p, x + 11, g - 22, x + 4, g - 21, 3, rgb(0xc98a60))
+        let duck: i32 = if flag == 1 { 4 } else { 0 }
+        oval(mut px, p, x + 10, g - 29 + duck, 6, 6, INK)
+        oval(mut px, p, x + 10, g - 28 + duck, 5, 5, rgb(0xe9a878))
+        rect(mut px, p, x + 5, g - 34 + duck, 11, 5, rgb(0xfbf4e6))
+        rect(mut px, p, x + 6, g - 28 + duck, 2, 2, INK)
+    } else if kind == sim.BONE {
+        let b = g - y - 10 + wave(t * 4 + x) / 128
+        rect(mut px, p, x + 1, b + 2, 11, 6, INK)
+        oval(mut px, p, x + 2, b + 3, 3, 3, INK)
+        oval(mut px, p, x + 2, b + 7, 3, 3, INK)
+        oval(mut px, p, x + 11, b + 3, 3, 3, INK)
+        oval(mut px, p, x + 11, b + 7, 3, 3, INK)
+        rect(mut px, p, x + 2, b + 4, 10, 3, rgb(0xffffff))
+        oval(mut px, p, x + 2, b + 3, 2, 2, rgb(0xffffff))
+        oval(mut px, p, x + 2, b + 7, 2, 2, rgb(0xf0e2c4))
+        oval(mut px, p, x + 11, b + 3, 2, 2, rgb(0xffffff))
+        oval(mut px, p, x + 11, b + 7, 2, 2, rgb(0xf0e2c4))
+    } else {
+        let i: i32 = 0
+        while i < 3 {
+            let b = g - y - 8 + wave(t * 5 + i * 40) / 90
+            let sx = x - 6 + i * 10
+            oval(mut px, p, sx + 4, b + 4, 7, 5, rgb(0xfffbe6))
+            oval(mut px, p, sx + 4, b + 4, 5, 3, rgb(0xc8432f))
+            rect(mut px, p, sx + 1, b + 2, 6, 1, rgb(0xf58a63))
+            i += 1
+        }
+    }
+}
+
+pub fn digits(mut px: [u32], p: Pic, n: i32, x0: i32, y: i32, c: u32) {
+    // 3x5 digits, one row per three bits
+    let font: [u32; 10] = [0x7b6f, 0x2c97, 0x73e7, 0x73cf, 0x5bc9, 0x79cf, 0x79ef, 0x7249, 0x7bef, 0x7bcf]
+    let left: i32 = n
+    let len: i32 = 1
+    while left >= 10 {
+        left = left / 10
+        len += 1
+    }
+    let v: i32 = n
+    let i: i32 = len
+    while i > 0 {
+        i -= 1
+        let bits = font[(v % 10).to_u64()]
+        v = v / 10
+        let b: i32 = 0
+        while b < 15 {
+            if (bits >> (14 - b).to_u32()) & 1 == 1 {
+                rect(mut px, p, x0 + i * 8 + b % 3 * 2, y + b / 3 * 2, 2, 2, c)
+            }
+            b += 1
+        }
+    }
+}
+
+/// The chase, seen from the side.
+pub fn frame(st: [i32], mut px: [u32], w: i32) {
+    let p = Pic { w, h: H }
+    let cam = st[sim.DIST] / 256
+    // the dog drifts a little to the right as the owner falls behind
+    let x = w * 17 / 100 + st[sim.GAP_SEEN] / 1600
+    sky(mut px, p)
+    clouds(mut px, p, cam)
+    towers(mut px, p, cam)
+    houses(mut px, p, cam)
+    trees(mut px, p, cam)
+    street(mut px, p, cam)
+
+    // people walk behind, then everything on the pavement, then the dog
+    for pass: i32 in [0i32, 1, 2] {
+        for n: u64 in 0..sim.ENT_N {
+            let e = sim.ENTS + n * sim.ENT_W
+            let kind = st[e]
+            let sx = x + st[e + 1] - cam
+            if kind != 0 && sx > -70 && sx < w + 30 {
+                let using = st[sim.ACT] == sim.EAT && st[sim.ACT_E].to_u64() == e
+                let layer: i32 = if kind == sim.PERSON { 0 } else if using { 2 } else { 1 }
+                if layer == pass {
+                    if kind == sim.PERSON {
+                        person(st, mut px, p, sx, st[e + 3], st[e + 4], st[e + 2])
+                    } else if kind == sim.PIGEON {
+                        pigeon(st, mut px, p, sx, st[e + 2], st[e + 3], st[e + 4])
+                    } else {
+                        thing(st, mut px, p, kind, sx, st[e + 2], st[e + 3])
+                    }
+                }
+            }
+        }
+        if pass == 1 {
+            let far = x - 16 - st[sim.GAP_SEEN] / 256
+            let pose: i32 = if st[sim.MODE] == 1 { lead.STAND + 2 } else if st[sim.OWNER_T] > 0 { lead.WIPE + st[sim.TICK] / 6 % 5 } else { lead.RUN + 5 + st[sim.TICK] / 4 % 5 }
+            owner(st, mut px, p, far, pose, 0)
+            dog(st, mut px, p, x)
+        }
+    }
+
+    // She runs ahead and hops over whatever is in the way.
+    let won = st[sim.SCENE] == 3
+    let room = w - x - 34 - 100
+    let ahead = 48 + st[sim.LEAD_SEEN] / 256 * room / std.num.max(st[sim.LEAD_MAX] / 256, 1)
+    let hop: i32 = 0
+    for n: u64 in 0..sim.ENT_N {
+        let e = sim.ENTS + n * sim.ENT_W
+        if st[e] > 0 && st[e] < 7 {
+            let d = abs(st[e + 1] + sim.width_of(st[e]) / 2 - cam - 34 - ahead)
+            if d < 46 { hop = std.num.max(hop, (46 * 46 - d * d) / 48) }
+        }
+    }
+    if st[sim.LEAD_MAX] > 0 {
+        let hx = x + 34 + ahead
+        lady(mut px, p, hx, if won { 0 } else { hop }, st[sim.TICK], won)
+        if won { hearts(mut px, p, x + 58, GROUND - 36, st[sim.TICK]) } else if st[sim.TICK] / 30 % 3 == 0 { heart(mut px, p, hx, GROUND - 46 - hop, false) }
+    }
+
+    let tones: [u32; 9] = [0xf7e3bd, 0xffcf3f, 0xffffff, 0xf0719a, 0xd8f4f7, 0x85532b, 0xd9703f, 0x3f8a58, 0xfbf4e6]
+    for n: u64 in 0..sim.PART_N {
+        let q = sim.PARTS + n * 6
+        if st[q] > 0 {
+            let size: i32 = if st[q] > 12 { 3 } else { 2 }
+            rect(mut px, p, x + st[q + 1] / 256, GROUND + 8 - st[q + 2] / 256, size, size, rgb(tones[st[q + 5].to_u64()]))
+        }
+    }
+    if st[sim.POP_T] > 0 {
+        let y = GROUND - 54 - st[sim.Y] / 256 - (40 - st[sim.POP_T]) / 2
+        digits(mut px, p, st[sim.POP], x + 27, y + 1, INK)
+        digits(mut px, p, st[sim.POP], x + 26, y, rgb(0xffffff))
+    }
+}
+
+/// Close the picture to a circle, the old arcade way.
+pub fn iris(mut px: [u32], p: Pic, cx: i32, cy: i32, r: i32) {
+    let y: i32 = 0
+    while y < p.h {
+        let x: i32 = 0
+        while x < p.w {
+            if (x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r { px[(y * p.w + x).to_u64()] = INK }
+            x += 1
+        }
+        y += 1
+    }
+}
+
+test "a frame paints every pixel at any width" {
+    for w: i32 in [180i32, 311, 440] {
+        let st: Vec<i32> = Vec.filled(sim.SIZE, 0)
+        sim.reset(mut st, 5)
+        st[sim.SKIN] = w % 3
+        for i: u64 in 0..400 { let _ = sim.step(mut st, if i % 60 == 0 { 3 } else { 1 }) }
+        let px: Vec<u32> = Vec.filled((w * H).to_u64(), 0)
+        frame(st, mut px, w)
+        for c in px { assert c >> 24 == 255 }
+    }
+}

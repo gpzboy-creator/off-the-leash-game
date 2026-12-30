@@ -1,0 +1,140 @@
+/// The whole game: make chaos in the neighborhood until she turns up, meet her, run
+/// after her with the owner behind, and win by reaching her before being caught.
+namespace game
+
+pub const CHASE: i32 = 0
+pub const TOWN: i32 = 1
+pub const LOVE: i32 = 2      // they meet, she bolts, the picture closes
+pub const WON: i32 = 3       // together; waits for the player to go on
+
+pub const SCENE_T: u64 = 671 // frames in this scene; the chase leaves this slot alone
+pub const LOVE_LEN: i32 = 110
+/// The input bit that starts the next neighborhood after a win.
+pub const GO_ON: u32 = 16
+
+/// Begin a game in the first neighborhood. `view` is the width of the picture.
+pub fn start(mut st: [i32], seed: u32, view: i32) {
+    sim.reset(mut st, seed)
+    st[town.VIEW_W] = view
+    open_town(mut st)
+}
+
+fn open_town(mut st: [i32]) {
+    town.enter(mut st)
+    if st[sim.ROUND] == 1 { town.go_for_a_walk(mut st) }
+    town.settle(mut st)
+    st[sim.SCENE] = TOWN
+    st[SCENE_T] = 0
+}
+
+pub fn step(mut st: [i32], input: u32) -> u32 {
+    let t = st[SCENE_T] + 1
+    st[SCENE_T] = t
+    match st[sim.SCENE] {
+        1 => {
+            let ev = town.step(mut st, input)
+            if ev & sim.EV_LOVE != 0 {
+                st[sim.SCENE] = LOVE
+                st[sim.LOOK] = 0
+                st[SCENE_T] = 0
+                st[sim.ACT] = 0
+                st[sim.STILL] = 1
+            }
+            ev
+        },
+        2 => {
+            st[sim.TICK] = st[sim.TICK] + 1
+            if t >= LOVE_LEN {
+                sim.begin_chase(mut st)
+                st[sim.SCENE] = CHASE
+                st[SCENE_T] = 0
+            }
+            0
+        },
+        3 => {
+            st[sim.TICK] = st[sim.TICK] + 1
+            if input & GO_ON != 0 && t > 60 {
+                st[sim.ROUND] = st[sim.ROUND] + 1
+                open_town(mut st)
+            }
+            0
+        },
+        _ => {
+            let ev = sim.step(mut st, input)
+            if st[sim.MODE] == 0 && st[sim.LEAD] == 0 && st[sim.Y] == 0 {
+                st[sim.SCENE] = WON
+                st[SCENE_T] = 0
+                st[sim.ACT] = 0
+                st[sim.STILL] = 1
+                st[sim.STUN] = 0
+                st[sim.SAFE] = 0
+                st[sim.LEAD_SEEN] = 0
+                st[sim.GAP_SEEN] = sim.GAP_MAX
+                st[sim.N_LOVES] = st[sim.N_LOVES] + 1
+                // the farther the owner, the better
+                st[sim.SCORE] = st[sim.SCORE] + 500 * st[sim.ROUND] + st[sim.GAP] / 64
+                return ev | sim.EV_WON
+            }
+            ev
+        },
+    }
+}
+
+pub fn frame(st: [i32], mut px: [u32], w: i32) {
+    let scene = st[sim.SCENE]
+    let t = st[SCENE_T]
+    let p = draw.Pic { w, h: draw.H }
+    if scene == TOWN || scene == LOVE {
+        street.frame(st, mut px, w)
+        let cx = town.screen_x(st, st[town.X], st[town.Y])
+        let cy = town.screen_y(st, st[town.X], st[town.Y]) - 16
+        if scene == TOWN && t < 26 { draw.iris(mut px, p, cx, cy, t * 18) }
+        if scene == LOVE && t > 78 { draw.iris(mut px, p, cx, cy, (LOVE_LEN - t - 4) * 14) }
+        return
+    }
+    draw.frame(st, mut px, w)
+    let cx = w * 17 / 100 + 44
+    if scene == CHASE && t < 26 && st[sim.MODE] == 0 { draw.iris(mut px, p, cx, draw.GROUND - 14, t * 18) }
+}
+
+/// Plays by itself, for the title screen and the tests.
+pub fn bot(st: [i32], shy: bool) -> u32 {
+    if st[sim.SCENE] == TOWN { town.bot(st, shy) } else if st[sim.SCENE] == WON { GO_ON } else { sim.careful(st) }
+}
+
+test "chaos, love, a chase, a win and the next neighborhood" {
+    let wins: i32 = 0
+    for seed: u32 in 1..9 {
+        let st: Vec<i32> = Vec.filled(sim.SIZE, 0)
+        start(mut st, seed * 911, 300)
+        let i: i32 = 0
+        while i < 40000 && st[sim.MODE] == 0 && st[sim.ROUND] < 3 {
+            let input = bot(st, true)
+            let score = st[sim.SCORE]
+            let _ = step(mut st, input)
+            assert st[sim.SCORE] >= score
+            i += 1
+        }
+        wins += st[sim.N_LOVES]
+    }
+    assert wins > 5
+}
+
+test "every scene paints every pixel" {
+    let st: Vec<i32> = Vec.filled(sim.SIZE, 0)
+    start(mut st, 77, 260)
+    let i: i32 = 0
+    while i < 9000 {
+        let input = bot(st, false)
+        let _ = step(mut st, input)
+        if i % 450 == 0 {
+            let w: i32 = if i % 900 == 0 { 260 } else { 440 }
+            st[town.VIEW_W] = w
+            st[sim.SKIN] = i / 450 % 4
+            let px: Vec<u32> = Vec.filled((w * draw.H).to_u64(), 0)
+            frame(st, mut px, w)
+            for c in px { assert c >> 24 == 255 }
+        }
+        i += 1
+    }
+}
