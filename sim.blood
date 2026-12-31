@@ -116,6 +116,7 @@ pub const EV_SNAP: u32 = 0x800_0000     // the leash tears
 pub const EV_PLOP: u32 = 0x1000_0000
 pub const EV_PICK: u32 = 0x2000_0000    // the owner cleans up after the dog
 pub const EV_QUACK: u32 = 0x4000_0000
+pub const EV_TOSS: u32 = 0x8000_0000    // the bag is in the bin
 
 pub const GAP_MAX: i32 = 25600
 pub const FLIP_LEN: i32 = 24

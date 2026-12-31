@@ -552,7 +552,7 @@ fn move_pixel(f: i32, x: i32, y: i32, dirt: i32, leaves: i32, soak: i32) -> u32 
     let i = (f * pup.W * pup.H + y * pup.W + x).to_u32()
     let k = ((moves.PIX[(i >> 4).to_u64()] >> ((i & 15) * 4).to_u64()) & 15).to_u32()
     if k == 0 { return 0 }
-    let c = rgb(moves.PAL[(if f < 32 { k } else { k + 16 }).to_u64()])
+    let c = rgb(moves.PAL[(if f < 32 || (f >= 64 && f < 80) { k } else { k + 16 }).to_u64()])
     if k >= pup.CLEAN_FROM { c } else { grubby(c, x, y - 8, dirt, leaves, soak) }
 }
 
@@ -588,6 +588,14 @@ fn move_frame(st: [i32]) -> i32 {
     if act == sim.WALLOW && at > 0 {
         let k: i32 = if at < 5 { 0 } else if at < 10 { 1 } else if at < 50 { 2 + at / 5 % 4 } else if at < 55 { 6 } else { 7 }
         return set + 8 + k
+    }
+    if feeding(act) && at > 0 {
+        let first: i32 = if skin == 0 { 64 } else { 80 }
+        if act != sim.EAT || st[sim.SCENE] != game.TOWN { return first + 8 + (if at < 5 { 1 } else { 2 + at / 6 % 5 }) }
+        // up, push three times, down and away, then the feast
+        if at < town.RAID_TIP { return first + (if at < 4 { 0 } else if at < 8 { 1 } else if at < 12 { 2 } else { 3 + at / 5 % 3 }) }
+        if at < town.RAID_CRASH { return first + (if at < town.RAID_TIP + 5 { 6 } else { 7 }) }
+        return first + 8 + (if at < town.RAID_CRASH + 5 { 0 } else if at < town.RAID_CRASH + 9 { 1 } else { 2 + at / 6 % 5 })
     }
     if act == sim.POOP && at > 0 {
         let k: i32 = if at < 5 { 0 } else if at < 10 { 1 } else if at < 52 { 2 + at / 7 % 5 } else { 7 }
@@ -656,6 +664,7 @@ pub fn dog(st: [i32], mut px: [u32], p: Pic, x: i32) {
     let mf = move_frame(st)
     let hf = hero_frame(st)
     let rolling = settled && act == sim.WALLOW && mf < 0 && hf < 0
+    let climbing = settled && act == sim.EAT && st[sim.SCENE] == game.TOWN && at > 4 && at < town.RAID_TIP
     let clumsy = st[sim.SKIN] != 2
     let tmp: [u32; 4096] = [0u32; 4096]
     let pf = pup_frame(st)
@@ -666,6 +675,10 @@ pub fn dog(st: [i32], mut px: [u32], p: Pic, x: i32) {
 
     let turn: i32 = if flipping {
         0 - (sim.FLIP_LEN - st[sim.FLIP]) * 256 / sim.FLIP_LEN
+    } else if climbing {
+        // hanging on the rim: the brown one needs to stretch more, the others only tilt
+        let most: i32 = if mf < 0 { 34 } else if st[sim.SKIN] == 0 { 14 } else { 6 }
+        0 - std.num.min((at - 4) * 5, most) + wave(at * 20) / 90
     } else if rolling {
         std.num.min(at * 16, 128) + wave(at * 7) / 18
     } else {
@@ -677,7 +690,7 @@ pub fn dog(st: [i32], mut px: [u32], p: Pic, x: i32) {
     let cx: i32 = if rolling { x + 34 + wave(at * 9) / 60 } else if act == sim.BARK && muzzle(act, at) == OPEN { x + 33 } else { x + 34 }
     let hips: i32 = if clumsy { 16 } else { 18 }
     let neck: i32 = if clumsy { 22 } else { 28 }
-    let cy: i32 = if rolling { foot - hips + std.num.min(at, 6) } else { foot - hips * squash / 256 }
+    let cy: i32 = if rolling { foot - hips + std.num.min(at, 6) } else { foot - hips * squash / 256 - if climbing { 0 - turn / (if mf < 0 { 9 } else { 5 }) } else { 0 } }
 
     if caught {
         line(mut px, p, x + 3, GROUND - 20, x + 22, GROUND - 14, 2, rgb(0xe23b34))
@@ -794,18 +807,32 @@ pub fn portrait(mut px: [u32], p: Pic, x: i32, y: i32) {
 pub fn owner(st: [i32], mut px: [u32], p: Pic, x: i32, frame: i32, tilt: i32) {
     if x < -50 { return }
     shade(mut px, p, x, GROUND + 9, 13, 3)
-    let muddy = st[sim.OWNER_T] > 0
-    let v: i32 = 0
-    while v < lead.H {
-        let off = (60 - v) * tilt / 256
-        let u: i32 = 0
-        while u < lead.W {
-            let i = (frame * lead.W * lead.H + v * lead.W + u).to_u32()
-            let k = (lead.PIX[(i >> 4).to_u64()] >> ((i & 15) * 4).to_u64()) & 15
-            if k != 0 {
-                let c = rgb(lead.PAL[k])
-                let hit = muddy && hash(u / 3 * 31 + v / 3 * 197) % 100 < 24
-                put(mut px, p, x - 32 + u - off, GROUND + 10 - 60 + v, if hit { rgb(0x7a4a26) } else { c })
+    let mud: i32 = if st[sim.OWNER_T] > 0 && st[town.OSOAK] < 40 { std.num.max(st[town.OMUD], 80) } else { st[town.OMUD] }
+    let wet = st[town.OSOAK]
+    // from this number on the frames are in cast.blood
+    let tote = frame >= 1000
+    let v: i32 = 10
+    while v < 72 {
+        let off = (70 - v) * tilt / 256
+        let u: i32 = 8
+        while u < 72 {
+            let c: u32 = if tote {
+                let k = cel(frame - 1000, u, v).to_i32()
+                if k == 0 { 0 } else { rgb(cast.PAL[(cast.WHO[(frame - 1000).to_u64()] * 16 + k).to_u64()]) }
+            } else {
+                let i = (frame * lead.W * lead.H + (v - 10) * lead.W + u - 8).to_u32()
+                let k = (lead.PIX[(i >> 4).to_u64()] >> ((i & 15) * 4).to_u64()) & 15
+                if k == 0 { 0 } else { rgb(lead.PAL[k]) }
+            }
+            if c != 0 {
+                let out: u32 = c
+                // wet: darker and bluish, with drops
+                if wet > 20 { out = 0xff00_0000 | (((c >> 1) & 0x7f_7f7f) + ((c >> 2) & 0x3f_3f3f) + ((rgb(0x2a6a90) >> 3) & 0x1f_1f1f)) }
+                if wet > 0 && (hash(u * 37 + v / 2 * 211) % 1000).to_i32() < wet { out = rgb(0x9fe0f2) }
+                // mud: most of it below
+                let spot = (hash(u / 3 * 31 + v / 3 * 197) % 100).to_i32()
+                if spot * 100 < mud * (if v > 44 { 40 } else { 20 }) { out = if spot % 3 == 0 { rgb(0x5f3719) } else { rgb(0x7a4a26) } }
+                put(mut px, p, x - 40 + u - off, GROUND - 60 + v, out)
             }
             u += 1
         }
