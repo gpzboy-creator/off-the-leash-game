@@ -62,7 +62,6 @@ body.wait #intro>*:not(#stuck),body.wait #sub{display:none}body:not(.wait) #stuc
 #dogs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 #dogs button{padding:0;background:#363d48;border-radius:10px;overflow:hidden;font-weight:600;border:3px solid transparent}
 #dogs button[aria-pressed=true]{border-color:#ffcf3f;background:#ffcf3f;color:#1d2f3a}
-#dog4{order:-1}
 #dogs canvas{height:min(76px,10vh);object-fit:cover}
 #dogs span{display:block;font-size:14px;padding:4px 1px;white-space:nowrap;line-height:1.2}
 body.menu #dirt,body.menu #panel>div:first-child{display:none}
@@ -96,11 +95,11 @@ const S={mode:0,dist:2,y:3,vy:4,speed:5,flip:6,gap:10,combo:11,score:13,caught:2
 const TOWN=1,CHASE=0;
 const ACT=['','לאכול','להתפלש','להתנער','לנבוח','לחפור','לגנוב','לסמן','קקי'];
 const TASK=['לאכול מפח','להבריח יונים','ללכלך אנשים','לשבור דברים','להתפלש בבוץ','לחפור בערוגה','לגנוב פיקניק','לסמן עצים וברזים','לעשות פיפי','לעשות קקי','הבעלים מרימה'];
-const DOGS=['חום','שחור','מצויר','שחור חדש','מפורט'];
+const DOGS=['חום','שחור','מצויר','שחור חדש','גור'];
 const SMOOTH=[S.dist,S.y,S.gap2,640,641,645,646,655,656,689,690];
 const $=i=>document.getElementById(i),c=$('c'),g=c.getContext('2d');
 const bytes=Uint8Array.from(atob(WASM),x=>x.charCodeAt(0));
-let skin=4,e,sp,pp,rp,prev=SMOOTH.map(()=>0),stick=[0,0],playing=false,over=false,won=false,held=false,pressed=false,actHeld=false,actPressed=false,best=0,sound=true,ac,last=0,acc=0;
+let skin=3,e,sp,pp,rp,prev=SMOOTH.map(()=>0),stick=[0,0],playing=false,over=false,won=false,held=false,pressed=false,actHeld=false,actPressed=false,best=0,sound=true,ac,last=0,acc=0;
 try{best=+localStorage.getItem('leash-best')||0;sound=localStorage.getItem('leash-sound')!=='0';const k=localStorage.getItem('leash-dog');if(k in DOGS)skin=+k}catch{}
 const st=()=>new Int32Array(e.memory.buffer,sp,N);
 function load(m){e=new WebAssembly.Instance(m).exports;e.__wasm_call_ctors?.();sp=e.blood_alloc(N*4,16)>>>0;pp=e.blood_alloc(MAXW*H*4,16)>>>0;rp=e.blood_alloc(N*4,16)>>>0;fresh();faces()}
