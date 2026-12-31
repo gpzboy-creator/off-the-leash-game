@@ -1,0 +1,99 @@
+/// The leash as a real cord: a chain of points with weight that hangs, lies on the
+/// ground, goes tight and trembles, and bends around a trunk. It only follows what
+/// `town` decides; nothing in the game depends on it.
+namespace cord
+
+pub const AT: u64 = 4530       // NODES slots of x, y and where it was, FP in the big picture
+pub const NODES: i32 = 13
+const LAST: i32 = 12
+const WEIGHT: i32 = 60
+
+fn slot(k: i32) -> u64 { AT + (k * 4).to_u64() }
+
+/// One frame. From the hand at ax, ay to the collar at bx, by, all in FP; `floor_a`
+/// and `floor_b` are the ground under them. `len` is how long it is in the picture,
+/// and `bend` the place of the trunk along it, or 0.
+pub fn swing(mut st: [i32], ends: [i32; 6], len: i32, bend: i32, tx: i32, ty: i32, pluck: i32) {
+    let ax = ends[0]
+    let ay = ends[1]
+    let bx = ends[2]
+    let by = ends[3]
+    let far = sim.abs(st[slot(0)] - ax) + sim.abs(st[slot(0) + 1] - ay) > 90 * 256
+    let rest = len * 256 / LAST
+    for k: i32 in 0i32..NODES {
+        let s = slot(k)
+        if far {
+            st[s] = ax + (bx - ax) * k / LAST
+            st[s + 1] = ay + (by - ay) * k / LAST
+            st[s + 2] = st[s]
+            st[s + 3] = st[s + 1]
+        }
+        let vx = sim.clamp(st[s] - st[s + 2], -4000, 4000)
+        let vy = sim.clamp(st[s + 1] - st[s + 3], -4000, 4000)
+        st[s + 2] = st[s]
+        st[s + 3] = st[s + 1]
+        st[s] = st[s] + vx * 15 / 16
+        st[s + 1] = st[s + 1] + vy * 15 / 16 + WEIGHT
+        // plucked like a string: the middle jumps, one half against the other
+        if pluck != 0 && k > 0 && k < LAST { st[s + 1] = st[s + 1] + pluck * draw.wave(k * 256 / LAST) / 256 + pluck * k * (LAST - k) / 72 }
+    }
+    for _round: i32 in 0i32..9 {
+        for k: i32 in 0i32..LAST {
+            let s = slot(k)
+            let dx = (st[s + 4] - st[s]) / 16
+            let dy = (st[s + 5] - st[s + 1]) / 16
+            let d = std.num.max(std.u32.isqrt((dx * dx + dy * dy).to_u32()).to_i32(), 1)
+            // it can hang loose but not stretch
+            if d * 16 > rest {
+                let by_x = dx * (d * 16 - rest) / d / 2
+                let by_y = dy * (d * 16 - rest) / d / 2
+                st[s] = st[s] + by_x
+                st[s + 1] = st[s + 1] + by_y
+                st[s + 4] = st[s + 4] - by_x
+                st[s + 5] = st[s + 5] - by_y
+            }
+        }
+        pin(mut st, 0, ax, ay)
+        pin(mut st, LAST, bx, by)
+        if bend > 0 { pin(mut st, bend, tx, ty) }
+    }
+    for k: i32 in 1i32..LAST {
+        // the ground carries it, and holds it a little
+        let s = slot(k)
+        let ground = ends[4] + (ends[5] - ends[4]) * k / LAST
+        if st[s + 1] > ground {
+            st[s + 1] = ground
+            st[s + 3] = ground
+            st[s + 2] = st[s] - (st[s] - st[s + 2]) / 2
+        }
+    }
+}
+
+fn pin(mut st: [i32], k: i32, x: i32, y: i32) {
+    let s = slot(k)
+    st[s] = x
+    st[s + 1] = y
+}
+
+pub fn x(st: [i32], k: i32) -> i32 { st[slot(k)] }
+
+pub fn y(st: [i32], k: i32) -> i32 { st[slot(k) + 1] }
+
+test "a loose cord hangs, a tight one does not, and it settles" {
+    let st: Vec<i32> = Vec.filled(sim.SIZE, 0)
+    let ends: [i32; 6] = [100 * 256, 100 * 256, 150 * 256, 100 * 256, 140 * 256, 140 * 256]
+    for _i: u64 in 0..300 { swing(mut st, ends, 74, 0, 0, 0, 0) }
+    let low = y(st, 6)
+    assert low > 112 * 256 && low <= 140 * 256
+    assert sim.abs(st[slot(6) + 1] - st[slot(6) + 3]) < 256
+    let tight: [i32; 6] = [100 * 256, 100 * 256, 174 * 256, 100 * 256, 140 * 256, 140 * 256]
+    for _i: u64 in 0..300 { swing(mut st, tight, 74, 0, 0, 0, 0) }
+    assert y(st, 6) < 112 * 256
+}
+
+test "around a trunk it touches the trunk" {
+    let st: Vec<i32> = Vec.filled(sim.SIZE, 0)
+    let ends: [i32; 6] = [100 * 256, 100 * 256, 130 * 256, 130 * 256, 140 * 256, 170 * 256]
+    for _i: u64 in 0..100 { swing(mut st, ends, 90, 6, 90 * 256, 130 * 256, 0) }
+    assert x(st, 6) == 90 * 256 && y(st, 6) == 130 * 256
+}
