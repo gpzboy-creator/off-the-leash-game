@@ -185,7 +185,7 @@ fn nose_map(st: [i32], mut px: [u32], w: i32) {
         if town.is_post(st[e]) {
             let c: u32 = if st[e + 7] == 0 { 0xfff8e6 } else { 0x1d2f3a }
             dot(mut px, p, left, top, st[e + 1], st[e + 2], 1, c)
-        }
+        } else if st[e] == town.MOUND || st[e] == town.BONE_AT { dot(mut px, p, left, top, st[e + 1], st[e + 2], 2, 0xffffff) }
     }
     for i: u64 in 0..town.PAIR_N {
         let b = town.PAIRS + i * town.PAIR_W
@@ -210,7 +210,7 @@ fn show(mut px: [u32], w: i32, id: i32, x: i32, y: i32, sheer: bool) {
 }
 
 /// The same, and `flip` turns it to look left.
-fn show_way(mut px: [u32], w: i32, id: i32, x: i32, y: i32, sheer: bool, flip: bool) {
+priv fn show_way(mut px: [u32], w: i32, id: i32, x: i32, y: i32, sheer: bool, flip: bool) {
     let n = id.to_u64()
     let iw = scenery.W[n]
     let ih = scenery.H[n]
@@ -472,7 +472,7 @@ fn stranger(st: [i32], mut px: [u32], w: i32, b: u64, who: i32, x: i32, y: i32) 
     let ax = sim.abs(right)
     let ay = sim.abs(down)
     let look: i32 = if ay * 12 < ax * 5 { 0 } else if ax * 12 < ay * 5 { if down < 0 { 2 } else { 3 } } else if down < 0 { 1 } else { 4 }
-    let f: i32 = if mode == 2 { 0 } else if mode == 4 { look * pup.PER_VIEW } else { look * pup.PER_VIEW + 1 + t / (if mode == 3 { 3 } else { 5 }) % 8 }
+    let f: i32 = if mode == 2 { 0 } else if mode == 4 { look * pup.PER_VIEW } else { look * pup.PER_VIEW + 1 + t / (if mode == 3 || mode == 5 { 3 } else { 5 }) % 8 }
     let deep = depth(st[b + 1], st[b + 2], 12)
     if deep > 0 { ripples(mut px, w, x, y - 1, t, 17) }
     if right < 0 && mode != 2 { draw.stranger(mut px, dipped(w, y, x * 2, deep), x, f, who) } else { draw.stranger(mut px, dip(w, y, deep), x, f, who) }
@@ -483,6 +483,7 @@ fn stranger(st: [i32], mut px: [u32], w: i32, b: u64, who: i32, x: i32, y: i32) 
         draw.rect(mut px, p, x + 16 + draw.wave(t * 9) / 90, G - 44 - up, 2, 6, draw.rgb(0x1d2f3a))
         draw.rect(mut px, p, x + 13 + draw.wave(t * 9) / 90, G - 39 - up, 4, 3, draw.rgb(0x1d2f3a))
     }
+    if mode == 5 { mark(mut px, p, x, G - 50, false) }
     if mode == 3 { draw.rect(mut px, p, x - 1 + t / 4 % 2, G - 46, 3, 5, draw.rgb(0x8fd0f7)) }
 }
 
@@ -503,7 +504,7 @@ fn keeper(st: [i32], mut px: [u32], w: i32, b: u64, who: i32, x: i32, y: i32, gx
 }
 
 /// What the dog has dragged her through, on top of her.
-fn heap(st: [i32], mut px: [u32], w: i32, x: i32, y: i32, right: bool, away: bool) {
+priv fn heap(st: [i32], mut px: [u32], w: i32, x: i32, y: i32, right: bool, away: bool) {
     let k = st[town.PILE]
     if k < 60 { return }
     let p = at(w, y)
@@ -671,6 +672,55 @@ fn skin_on_the_ground(st: [i32], mut px: [u32], w: i32, e: u64, x: i32, y: i32) 
     let p = at(w, y)
     draw.oval(mut px, p, x + back, G + 2, 7, 2, draw.rgb(0x3f7a34))
     peel_at(mut px, p, x + back, G - 3 - high, left / 5 % 2 == 1)
+}
+
+fn bone(mut px: [u32], p: draw.Pic, x: i32, y: i32, upright: bool) {
+    let ink = draw.rgb(0x1d2f3a)
+    let white = draw.rgb(0xfffaf0)
+    for pass: i32 in [1i32, 0] {
+        let c = if pass == 1 { ink } else { white }
+        if upright {
+            draw.rect(mut px, p, x - 1 - pass, y - 5 - pass, 3 + pass * 2, 11 + pass * 2, c)
+            for v: i32 in [-6i32, 4] { draw.rect(mut px, p, x - 3 - pass, y + v - pass, 7 + pass * 2, 3 + pass * 2, c) }
+        } else {
+            draw.rect(mut px, p, x - 5 - pass, y - 1 - pass, 11 + pass * 2, 3 + pass * 2, c)
+            for u: i32 in [-7i32, 5] { draw.rect(mut px, p, x + u - pass, y - 3 - pass, 3 + pass * 2, 7 + pass * 2, c) }
+        }
+    }
+}
+
+/// In the mouth, sticking out on both sides.
+fn mouthful(st: [i32], mut px: [u32], w: i32, x: i32, y: i32) {
+    let p = at(w, y)
+    let look = st[sim.LOOK]
+    if look == 2 { return }
+    let bob: i32 = if st[sim.STILL] == 1 { 0 } else { st[sim.TICK] / 4 % 2 }
+    let act = st[sim.ACT]
+    let at_t = st[sim.ACT_T]
+    if act == sim.BURY && at_t > town.LOOK_OUT {
+        // laid down beside the hole, then in it goes
+        if at_t < town.SCOOP { bone(mut px, p, x - 6 * st[town.FACE], G - 2, false) } else if at_t < town.COVER { bone(mut px, p, x + 18 * st[town.FACE], G - 12 + (at_t - town.SCOOP), true) }
+        return
+    }
+    let ahead: i32 = if look == 3 { 0 } else if look == 0 { 23 } else { 15 }
+    bone(mut px, p, x + ahead * st[town.FACE], G - (if look == 3 { 17 } else { 21 }) + bob, false)
+    if act == sim.BURY {
+        // nobody is looking, right?
+        let a = if at_t / 14 % 2 == 0 { 1 } else { -1 }
+        draw.rect(mut px, p, x + a * 30, G - 44, 3, 2, draw.rgb(0xfffdf4))
+        draw.rect(mut px, p, x + a * 32, G - 40, 4, 2, draw.rgb(0xfffdf4))
+        draw.rect(mut px, p, x + a * 30, G - 36, 3, 2, draw.rgb(0xfffdf4))
+    }
+}
+
+/// A little hill with the tip of a bone. Nobody will ever notice.
+fn mound(mut px: [u32], w: i32, x: i32, y: i32, t: i32) {
+    let p = at(w, y)
+    draw.oval(mut px, p, x, G + 1, 12, 6, draw.rgb(0x5c3a20))
+    bone(mut px, p, x + 2, G - 7, true)
+    draw.oval(mut px, p, x, G, 11, 5, draw.rgb(0x8a5a34))
+    draw.oval(mut px, p, x - 2, G - 1, 7, 3, draw.rgb(0xa8743f))
+    if t % 90 < 24 { draw.rect(mut px, p, x + 5, G - 16 - t % 90 / 8, 2, 2, draw.rgb(0xfffaf0)) }
 }
 
 /// Everything upright, one slot or person at a time.
@@ -938,7 +988,17 @@ pub fn frame(st: [i32], mut px: [u32], w: i32) {
         let y = town.screen_y(st, st[e + 1] * 256, st[e + 2] * 256)
         if kind != 0 && x > -60 && x < w + 60 && y > -30 && y < draw.H + 120 {
             if st[e + 7] != 0 && kind != town.DUCK && kind != sim.PERSON && kind != sim.PIGEON { puddle(mut px, w, x, y, st[e + 7], if kind == town.FOUNTAIN { 30 } else if kind == town.BED || kind == town.PICNIC { 20 } else { 8 }) }
-            if kind == town.SKIN_OF {
+            if kind == town.BONE_AT {
+                let left = st[e + 5]
+                let back = 0 - st[e + 4] * left * 3 / 2
+                let high = left * (30 - left) / 5
+                draw.oval(mut px, at(w, y), x + back, G + 3, 8, 2, draw.rgb(0x3f7a34))
+                // it twinkles, so that a dog can find it
+                bone(mut px, at(w, y), x + back, G - 2 - high, left / 4 % 2 == 1)
+                if t / 8 % 6 == 0 { draw.rect(mut px, at(w, y), x + back + 6, G - 8 - high, 2, 2, draw.rgb(0xffffff)) }
+            } else if kind == town.MOUND {
+                mound(mut px, w, x, y, t)
+            } else if kind == town.SKIN_OF {
                 skin_on_the_ground(st, mut px, w, e, x, y)
             } else if kind == town.HOLE {
                 hole(mut px, w, x, y, st[e + 3] != 0)
@@ -979,6 +1039,7 @@ pub fn frame(st: [i32], mut px: [u32], w: i32) {
         let k = who[a.to_u64()]
         if k == 0 {
             dog(st, mut px, w, gx, gy)
+            if st[town.BONE] > 0 && st[town.HIDDEN] == 0 && st[town.WET] == 0 { mouthful(st, mut px, w, gx, gy) }
             if st[town.PEEL] > 0 && st[town.HIDDEN] == 0 && st[town.HOP_T] == 0 { peel(st, mut px, w, gx, gy) }
         } else if k == 1 {
             owner(st, mut px, w, ox, oy)

@@ -196,13 +196,18 @@ fn big_heart(mut px: [u32], p: draw.Pic, x: i32, y: i32, size: i32) {
 test "the film paints every pixel, for both dogs and at any width" {
     let st: Vec<i32> = Vec.filled(sim.SIZE, 0)
     game.start(mut st, 5, 260)
+    let looked: i32 = 0
     for t: i32 in 0i32..1100 {
         if t % 61 == 0 {
             let w: i32 = if t % 2 == 0 { 260 } else { 440 }
             st[sim.SKIN] = if t % 3 == 0 { 0 } else { 3 }
             let px: Vec<u32> = Vec.filled((w * draw.H).to_u64(), 0)
             frame(st, mut px, w, t)
-            for c in px { assert c >> 24 == 255 }
+            let full = true
+            for c in px { if c >> 24 != 255 { full = false } }
+            assert full
+            looked += 1
         }
     }
+    assert looked == 19
 }

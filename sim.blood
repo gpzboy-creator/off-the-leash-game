@@ -84,6 +84,7 @@ pub const BARK: i32 = 4
 pub const DIG: i32 = 5
 pub const STEAL: i32 = 6
 pub const PEE: i32 = 7
+pub const BURY: i32 = 9        // a bone, in secret
 pub const POOP: i32 = 8
 
 pub const EV_JUMP: u32 = 1
@@ -790,7 +791,7 @@ fn move_parts(mut st: [i32], moved: i32) {
 
 // Tests
 
-fn fresh(seed: u32) -> Vec<i32> {
+priv fn fresh(seed: u32) -> Vec<i32> {
     let st: Vec<i32> = Vec.filled(SIZE, 0)
     reset(mut st, seed)
     st
@@ -831,7 +832,7 @@ test "a careful dog clears the first 40 seconds on every seed" {
 }
 
 /// An empty street with one thing on it.
-fn stage(kind: i32, x: i32) -> Vec<i32> {
+priv fn stage(kind: i32, x: i32) -> Vec<i32> {
     let st = fresh(9)
     st[NEXT] = 100000
     st[ENTS] = kind
@@ -869,6 +870,7 @@ test "mud, then a shake, dirties the passers-by and cleans the dog" {
 }
 
 test "legs, speed and camera never jump between two frames" {
+    let looked: i32 = 0
     for seed: u32 in 1..20 {
         let st = fresh(seed * 131)
         for i: u64 in 0..3000 {
@@ -883,9 +885,11 @@ test "legs, speed and camera never jump between two frames" {
                 assert (st[PHASE] - phase + 65536) % 65536 <= 9362
                 assert st[VEL] - vel <= 45
                 assert abs(st[GAP_SEEN] - seen) < 1300
+                looked += 1
             }
         }
     }
+    assert looked > 1000
 }
 
 test "a bark clears the pigeons and startles people, nearest first" {

@@ -118,6 +118,11 @@ pub const CLOSED: u64 = 1891   // counts areas that the dog closed
 pub const AREA: u64 = 1892     // 3 slots: percent of the park, for the dog and its two rivals
 const KINDS: u64 = 1895        // 2 slots of bits: the accidents each man has had with her
 pub const AGAIN: u64 = 1897    // counts accidents of a kind that he knows already
+// bones: trouble turns them up, holes keep them
+pub const BONE: u64 = 3140     // 1 with a bone in the mouth
+pub const BURIED: u64 = 3141   // bones in the ground here
+pub const STOLEN: u64 = 3142   // counts those that another dog dug up
+pub const FOUND: u64 = 3143    // counts bones picked up
 // two dogs on leashes, each with somebody behind it
 pub const PAIRS: u64 = 3100    // PAIR_N of PAIR_W: mode, dog x, y (FP), where to (dx, dy), timer,
                                // goal, dodge, person x, y (FP), mode 0 to come, 1 walks, 2 marks, 3 flees, 4 rests
@@ -162,6 +167,8 @@ pub const DUCK: i32 = 19
 pub const ARCH: i32 = 20
 pub const CART: i32 = 21
 pub const HOLE: i32 = 22
+pub const BONE_AT: i32 = 24  // a bone on the ground; timer and variant as for the banana
+pub const MOUND: i32 = 25    // a buried one
 pub const SKIN_OF: i32 = 23   // of a banana; timer: still in the air, variant: thrown to the left or right
 /// Beds: the variant is the flower, + 8 when it lies along x. Timer: a broken pipe sprays.
 pub const FLOWERS: i32 = 5
@@ -182,6 +189,10 @@ const BOTTOM: i32 = 612
 const TOP_SPEED: i32 = 540
 const DIG_LEN: i32 = 96
 const HOLE_LEN: i32 = 44
+pub const LOOK_OUT: i32 = 40    // burying: a look to the left, one to the right
+pub const SCOOP: i32 = 88       // dig
+pub const COVER: i32 = 100      // drop it in, and push the earth back with the nose
+const BURY_LEN: i32 = 146
 const STEAL_LEN: i32 = 42
 const PEE_LEN: i32 = 48
 const HOP_LEN: i32 = 18
@@ -200,6 +211,7 @@ pub fn length_of(act: i32) -> i32 {
         6 => STEAL_LEN,
         7 => PEE_LEN,
         8 => POOP_LEN,
+        9 => BURY_LEN,
         _ => 0,
     }
 }
@@ -587,7 +599,7 @@ fn goes_down(mut st: [i32]) -> u32 {
 }
 
 /// Flat on her belly. She gets up when the leash hangs loose for a moment.
-fn on_the_floor(mut st: [i32], pulling: bool, busy: bool) -> u32 {
+priv fn on_the_floor(mut st: [i32], pulling: bool, busy: bool) -> u32 {
     // a dog that only turns round is no rest
     st[SLACK_T] = if pulling || st[FALL_T] > 0 { 0 } else if busy && st[sim.TICK] % 4 != 0 { st[SLACK_T] } else { st[SLACK_T] + 1 }
     if st[SLACK_T] < 45 { return plowed(mut st) }
@@ -1113,7 +1125,7 @@ fn trip_over(mut st: [i32]) -> u32 {
     let ev: u32 = 0
     for n: u64 in 0..PROP_N {
         let h = PROPS + n * PROP_W
-        if st[h] == SKIN_OF && st[h + 5] > 0 { st[h + 5] = st[h + 5] - 1 }
+        if (st[h] == SKIN_OF || st[h] == BONE_AT) && st[h + 5] > 0 { st[h + 5] = st[h + 5] - 1 }
         if (st[h] == HOLE || (st[h] == SKIN_OF && st[h + 5] == 0)) && st[h + 3] == 0 {
             let slippery = st[h] == SKIN_OF
             let x = st[h + 1]
@@ -1454,17 +1466,22 @@ fn context(mut st: [i32]) {
         what = sim.BARK
         target = 0
     }
+    // a full mouth has one thing on its mind
+    if st[BONE] == 1 && st[WET] == 0 {
+        target = 0
+        what = if decent(x, y) { sim.BURY } else { sim.BARK }
+    }
     // nothing better to do, and it has to go
-    if what == sim.BARK && st[BELLY] > 0 && st[WET] == 0 { what = sim.POOP }
+    if what == sim.BARK && st[BONE] == 0 && st[BELLY] > 0 && st[WET] == 0 { what = sim.POOP }
     // from inside a bush there is only barking
     if st[HIDDEN] == 1 || st[HOP_T] > 0 {
         what = sim.BARK
         target = 0
     }
     // something on the head
-    if what == sim.BARK && st[PEEL] == 1 && st[HIDDEN] == 0 && st[HOP_T] == 0 && st[WET] == 0 { what = sim.SHAKE }
+    if what == sim.BARK && st[BONE] == 0 && st[PEEL] == 1 && st[HIDDEN] == 0 && st[HOP_T] == 0 && st[WET] == 0 { what = sim.SHAKE }
     // on soft ground a dog can always dig
-    if what == sim.BARK && st[HIDDEN] == 0 && st[HOP_T] == 0 && st[WET] == 0 && soft(x, y) { what = sim.DIG }
+    if what == sim.BARK && st[HIDDEN] == 0 && st[HOP_T] == 0 && st[WET] == 0 && st[BONE] == 0 && soft(x, y) { what = sim.DIG }
     st[sim.CTX] = what
     st[TARGET] = target
     st[SPOT] = if st[WET] == 1 || st[HIDDEN] == 1 || st[HOP_T] > 0 { 0 } else { find_spot(st) }
@@ -1513,6 +1530,13 @@ fn noise(mut st: [i32], reach: i32) -> u32 {
 fn bark(mut st: [i32]) -> u32 {
     let t = st[sim.ACT_T]
     if t == sim.WOOF_1 { st[sim.N_BARKS] = st[sim.N_BARKS] + 1 }
+    if t == sim.WOOF_1 && st[BONE] == 1 {
+        // never bark with your mouth full
+        st[BONE] = 0
+        let bx = sim.clamp(st[X] / 256 + 18 * st[FACE], 30, WW - 30)
+        let by = sim.clamp(st[Y] / 256 - 18 * st[FACE], TOP + 4, BOTTOM - 4)
+        drop_bone(mut st, bx, by, st[FACE])
+    }
     let ev: u32 = 0
     if t == sim.WOOF_1 || t == sim.WOOF_2 { ev = sim.EV_BARK | noise(mut st, 170) }
     if t < sim.WOOF_1 { return ev }
@@ -1547,7 +1571,7 @@ fn fly_off(mut st: [i32], e: u64) {
     st[e + 6] = if (st[e + 1] - st[e + 2]) * 256 >= st[X] - st[Y] { 1 } else { -1 }
 }
 
-/// More chaos: a third of what impresses her, the marks are the rest.
+/// More chaos: a fifth of what impresses her. The land is worth 55, the bones 25.
 fn mess(mut st: [i32], by: i32) {
     st[CHAOS] = std.num.min(st[CHAOS] + by, 999)
 }
@@ -1558,7 +1582,7 @@ pub fn area_wanted(st: [i32]) -> i32 { std.num.min(20 + st[sim.ROUND] * 4, 44) }
 /// The first mark makes her curious. With enough marks and chaos she is impressed.
 fn turn_up(mut st: [i32]) -> u32 {
     let wanted = area_wanted(st)
-    st[IMPRESS] = std.num.min(st[CHAOS], 100) * 3 / 10 + std.num.min(st[AREA] * 70 / wanted, 70)
+    st[IMPRESS] = std.num.min(st[CHAOS], 100) / 5 + std.num.min(st[AREA] * 55 / wanted, 55) + std.num.min(st[BURIED] * 25 / bones_wanted(st), 25)
     if st[HERE] == 2 && st[IMPRESS] >= 100 {
         st[HERE] = 1
         return sim.EV_SHOWS
@@ -1835,6 +1859,31 @@ fn mischief(mut st: [i32], held: bool) -> u32 {
         if !held && t > 10 { st[sim.ACT] = 0 }
         return 0
     }
+    if act == sim.BURY {
+        st[sim.ACT_T] = st[sim.ACT_T] + 1
+        let t = st[sim.ACT_T]
+        let hx = st[X] / 256 + 9 * st[FACE]
+        let hy = st[Y] / 256 - 9 * st[FACE]
+        // is anybody looking? there? and there?
+        if t == 14 || t == 28 { st[FACE] = 0 - st[FACE] }
+        if t > LOOK_OUT && t < SCOOP && t % 7 == 0 {
+            burst(mut st, 5, hx - 9 * st[FACE], hy + 9 * st[FACE], 5, 900, 420, 5)
+            return sim.EV_DIG
+        }
+        if t > COVER && t % 9 == 0 { burst(mut st, 3, hx, hy, 3, 300, 160, 5) }
+        if t < BURY_LEN { return 0 }
+        st[sim.ACT] = 0
+        st[BONE] = 0
+        st[BURIED] = st[BURIED] + 1
+        add(mut st, MOUND, hx, hy, 0)
+        st[sim.DIRT] = std.num.min(st[sim.DIRT] + 10, 100)
+        trouble(mut st)
+        // on its own ground a bone is worth twice as much
+        let q = land_at(hx, hy)
+        let home = q >= 0 && st[LAND + q.to_u64()] == 1
+        sim.points(mut st, if home { 300 } else { 150 })
+        return sim.EV_TRICK | sim.EV_SAUSAGE
+    }
     if act == sim.DIG && st[sim.ACT_E] == 0 {
         // a hole in the grass, just because
         st[sim.ACT_T] = st[sim.ACT_T] + 1
@@ -1855,6 +1904,8 @@ fn mischief(mut st: [i32], held: bool) -> u32 {
             if st[e] == HOLE && st[e + 4] <= k - 6 { st[e] = 0 }
         }
         add(mut st, HOLE, hx, hy, k)
+        // now and then somebody was here before
+        ev = ev | turn_up_bone(mut st, hx, hy, 18)
         st[sim.DIRT] = std.num.min(st[sim.DIRT] + 12, 100)
         trouble(mut st)
         mess(mut st, 2)
@@ -1958,6 +2009,7 @@ fn mischief(mut st: [i32], held: bool) -> u32 {
         if act == sim.EAT {
             st[CHEW_T] = 260
             st[PEEL] = 1
+            ev = ev | turn_up_bone(mut st, x, y, 80)
         }
         if act == sim.DIG { ev = ev | uproot(mut st, e) }
         if act == sim.PEE && st[e] == sim.PERSON {
@@ -1995,7 +2047,8 @@ fn mischief(mut st: [i32], held: bool) -> u32 {
         let worth: i32 = if act == sim.STEAL { 60 } else { 30 }
         sim.points(mut st, worth)
         ev = ev | sim.EV_TRICK
-        if act == sim.STEAL { ev = ev | sim.EV_STEAL | noise(mut st, 140) }
+        // what is a picnic without a steak
+        if act == sim.STEAL { ev = ev | sim.EV_STEAL | noise(mut st, 140) | turn_up_bone(mut st, x, y, 100) }
     } else if act == sim.DIG && !held && t > 30 {
         // one paw in is enough: the bed is a ruin
         st[sim.ACT_T] = DIG_LEN - 1
@@ -2005,6 +2058,42 @@ fn mischief(mut st: [i32], held: bool) -> u32 {
     }
     ev
 }
+
+/// Trouble has its rewards: with `chance` percent a bone comes flying out of it.
+fn turn_up_bone(mut st: [i32], x: i32, y: i32, chance: i32) -> u32 {
+    if sim.roll(mut st, 100) >= chance { return 0 }
+    let lying: i32 = 0
+    for n: u64 in 0..PROP_N { if st[PROPS + n * PROP_W] == BONE_AT { lying += 1 } }
+    if lying >= 3 { return 0 }
+    let way: i32 = if sim.roll(mut st, 2) == 0 { 1 } else { -1 }
+    for k: i32 in [way, 0 - way, 0] {
+        let bx = x + 26 * k
+        let by = y - 26 * k
+        if free(st, bx, by) && !in_pond(bx, by) {
+            drop_bone(mut st, bx, by, if k == 0 { way } else { k })
+            return sim.EV_BONE
+        }
+    }
+    0
+}
+
+fn drop_bone(mut st: [i32], x: i32, y: i32, way: i32) {
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        if st[e] == 0 {
+            for i: u64 in 0..PROP_W { st[e + i] = 0 }
+            st[e] = BONE_AT
+            st[e + 1] = x
+            st[e + 2] = y
+            st[e + 4] = way
+            st[e + 5] = 30
+            return
+        }
+    }
+}
+
+/// How many bones in the ground she thinks a serious dog should have.
+pub fn bones_wanted(st: [i32]) -> i32 { std.num.min(1 + st[sim.ROUND], 4) }
 
 /// What a bed hides: a broken pipe, an old bone, or only earth. Petals stick to the coat.
 fn uproot(mut st: [i32], e: u64) -> u32 {
@@ -2025,13 +2114,9 @@ fn uproot(mut st: [i32], e: u64) -> u32 {
     let luck = sim.roll(mut st, 3)
     if luck == 0 {
         st[e + 5] = 540
-        return ev | sim.EV_SPLASH
+        return ev | sim.EV_SPLASH | turn_up_bone(mut st, x, y, 40)
     }
-    if luck == 1 {
-        sim.points(mut st, 100)
-        return ev | sim.EV_SAUSAGE
-    }
-    ev
+    ev | turn_up_bone(mut st, x, y, 65)
 }
 
 /// A broken pipe: everybody near it gets soaked, the dog as well.
@@ -2137,6 +2222,21 @@ fn other(mut st: [i32], b: u64, i: i32) -> u32 {
         st[b + 5] = st[b + 5] - 1
         if st[b + 5] <= 0 { st[b] = 1 }
         return 0
+    } else if st[b] == 5 {
+        // digging up what is not his
+        st[b + 5] = st[b + 5] - 1
+        let g = st[b + 6].to_u64()
+        if st[b + 5] % 9 == 0 { burst(mut st, 4, st[g + 1], st[g + 2], 4, 800, 380, 5) }
+        if st[b + 5] > 0 { return 0 }
+        if st[g] == MOUND {
+            st[g] = 0
+            st[BURIED] = std.num.max(st[BURIED] - 1, 0)
+            st[STOLEN] = st[STOLEN] + 1
+        }
+        st[b] = 4
+        st[b + 5] = 300
+        st[b + 6] = 0
+        return sim.EV_STEAL
     } else if st[b] == 2 {
         st[b + 5] = st[b + 5] - 1
         let g = st[b + 6].to_u64()
@@ -2150,8 +2250,14 @@ fn other(mut st: [i32], b: u64, i: i32) -> u32 {
     } else {
         if st[b + 6] == 0 {
             let best: i32 = 99999
+            // the nose knows: a fresh mound nearby, now and then
+            let tempted = sim.roll(mut st, 100) < 12
             for n: u64 in 0..PROP_N {
                 let e = PROPS + n * PROP_W
+                if tempted && st[e] == MOUND && best > -1 && dist(st[e + 1] - rx, st[e + 2] - ry) < 280 {
+                    best = -1
+                    st[b + 6] = e.to_i32()
+                }
                 if is_post(st[e]) && st[e + 7] != who {
                     let d = dist(st[e + 1] - rx, st[e + 2] - ry) + sim.roll(mut st, 90)
                     // not the one that the other is after
@@ -2173,8 +2279,8 @@ fn other(mut st: [i32], b: u64, i: i32) -> u32 {
             return 0
         }
         if dist(gx, gy) < 14 {
-            st[b] = 2
-            st[b + 5] = 100
+            st[b] = if st[g] == MOUND { 5 } else { 2 }
+            st[b + 5] = if st[g] == MOUND { 170 } else { 100 }
             st[b + 3] = 1
             st[b + 4] = -1
             return 0
@@ -2298,9 +2404,9 @@ fn walk(mut st: [i32], sx: i32, sy: i32) -> u32 {
     if wet == 1 && v > 60 && st[sim.TICK] % 6 == 0 { burst(mut st, 2, st[X] / 256, st[Y] / 256, 4, 500, 150, 4) }
     if wet != st[WET] {
         ev = ev | sim.EV_SPLASH
-        let sx = st[X] / 256
-        let sy = st[Y] / 256
-        splash_up(mut st, 3, sx, sy, 14)
+        let px = st[X] / 256
+        let py = st[Y] / 256
+        splash_up(mut st, 3, px, py, 14)
         ev = ev | douse(mut st, 62)
     }
     if wet == 1 {
@@ -2322,6 +2428,13 @@ fn bump(mut st: [i32], v: i32) -> u32 {
         let kind = st[e]
         let dx = sim.abs(st[e + 1] - x)
         let dy = sim.abs(st[e + 2] - y)
+        if kind == BONE_AT && st[BONE] == 0 && st[e + 5] == 0 && dx < 15 && dy < 15 && (st[sim.ACT] == 0 || st[sim.ACT] == sim.SHAKE) {
+            st[e] = 0
+            st[BONE] = 1
+            st[FOUND] = st[FOUND] + 1
+            sim.points(mut st, 30)
+            ev = ev | sim.EV_BONE
+        }
         if kind == BUSH && st[LEASH] == 0 && dx < 17 && dy < 17 && st[HIDDEN] == 0 && st[sim.ACT] == 0 {
             leap(mut st, st[e + 1], st[e + 2])
             st[HIDDEN] = 1
@@ -2350,7 +2463,9 @@ fn bump(mut st: [i32], v: i32) -> u32 {
                 let color: i32 = if kind == sim.POTS { 6 } else { 2 }
                 burst(mut st, 7, st[e + 1], st[e + 2], 10, 700, 250, color)
                 burst(mut st, 4, st[e + 1], st[e + 2], 14, 600, 300, 7)
-                ev = ev | sim.EV_SMASH | noise(mut st, 130)
+                let bx = st[e + 1]
+                let by = st[e + 2]
+                ev = ev | sim.EV_SMASH | noise(mut st, 130) | turn_up_bone(mut st, bx, by, 22)
             }
         }
     }
@@ -2820,6 +2935,7 @@ pub fn bot(st: [i32], shy: bool) -> u32 {
         let b = PAIRS + i * PAIR_W
         if st[b] == 2 && st[sim.ACT] == 0 && dist((st[b + 1] - st[X]) / 256, (st[b + 2] - st[Y]) / 256) < 110 { return BARK_TAP }
     }
+    if st[BONE] == 1 && st[sim.ACT] == 0 && st[LEASH] == 0 && st[OMODE] != 3 && st[sim.CTX] == sim.BURY { return 12 }
     let smitten = st[HERE] == 1
     if st[sim.ACT] == 0 && (st[TARGET] != 0 || st[sim.CTX] == sim.SHAKE || st[sim.CTX] == sim.POOP) && !smitten && st[OMODE] != 3 && st[LEASH] == 0 { return 12 }
     let x = st[X] / 256
@@ -2830,15 +2946,28 @@ pub fn bot(st: [i32], shy: bool) -> u32 {
     for n: u64 in 0..PROP_N {
         let e = PROPS + n * PROP_W
         let kind = st[e]
-        if st[e + 3] == 0 && (use_of(kind) != 0 || (is_post(kind) && st[e + 7] != 1) || kind == sim.POTS || kind == sim.TABLE || kind == sim.PIGEON) && !(kind == sim.MUD && st[sim.DIRT] > 60) {
+        if st[e + 3] == 0 && (use_of(kind) != 0 || (kind == BONE_AT && st[BONE] == 0) || (is_post(kind) && st[e + 7] != 1) || kind == sim.POTS || kind == sim.TABLE || kind == sim.PIGEON) && !(kind == sim.MUD && st[sim.DIRT] > 60) {
             let d = dist(st[e + 1] - x, st[e + 2] - y)
             let risk: i32 = if st[LEASH] == 1 { if is_post(kind) { 0 } else { 5000 } } else if shy { std.num.max(260 - dist(st[e + 1] - st[OX] / 256, st[e + 2] - st[OY] / 256), 0) * 4 } else { 0 }
             // what she still wants comes first
-            let done: i32 = if is_post(kind) { if st[AREA] >= area_wanted(st) { 900 } else { 0 } } else if st[CHAOS] >= 100 { 900 } else { 0 }
+            let done: i32 = if is_post(kind) { if st[AREA] >= area_wanted(st) { 900 } else { 0 } } else if kind == BONE_AT { -200 } else if st[CHAOS] >= 100 && (st[BURIED] >= bones_wanted(st) || use_of(kind) == 0) { 900 } else { 0 }
             if d + risk + done < best {
                 best = d + risk + done
                 gx = st[e + 1] - x
                 gy = st[e + 2] - y
+            }
+        }
+    }
+    if st[BONE] == 1 {
+        // the nearest lawn
+        let lawns: [i32; 10] = [600, 480, 330, 440, 620, 260, 250, 270, 930, 420]
+        let far_off: i32 = 99999
+        for i: u64 in 0..5 {
+            let d = dist(lawns[i * 2] - x, lawns[i * 2 + 1] - y)
+            if d < far_off {
+                far_off = d
+                gx = lawns[i * 2] - x
+                gy = lawns[i * 2 + 1] - y
             }
         }
     }
@@ -2868,7 +2997,7 @@ pub fn bot(st: [i32], shy: bool) -> u32 {
 
 // Tests
 
-fn fresh(seed: u32) -> Vec<i32> {
+priv fn fresh(seed: u32) -> Vec<i32> {
     let st: Vec<i32> = Vec.filled(sim.SIZE, 0)
     sim.reset(mut st, seed)
     st[VIEW_W] = 300
@@ -2876,7 +3005,7 @@ fn fresh(seed: u32) -> Vec<i32> {
     st
 }
 
-fn clear(mut st: [i32]) { for i: u64 in PROPS..PROPS + PROP_N * PROP_W { st[i] = 0 } }
+priv fn clear(mut st: [i32]) { for i: u64 in PROPS..PROPS + PROP_N * PROP_W { st[i] = 0 } }
 
 test "every mischief can be done, and none blocks the dog for good" {
     let done: [i32; 8] = [0i32; 8]
@@ -2961,6 +3090,7 @@ test "a marked tree draws her, chaos and marks together win her" {
     for _i: u64 in 0..200 { let _ = step(mut st, 0) }
     assert dist(st[HX] - 520, st[HY] - 440) < far - 60
     st[AREA] = area_wanted(st)
+    st[BURIED] = bones_wanted(st)
     let ev = step(mut st, 0)
     assert ev & sim.EV_SHOWS != 0
     assert st[HERE] == 1
@@ -3243,6 +3373,42 @@ test "a banana skin flies off with a shake and trips somebody" {
     assert fell && st[q] == 0
 }
 
+test "a bone: found, carried, dropped by a bark, buried, and stolen" {
+    let st = fresh(4)
+    clear(mut st)
+    st[OX] = 60 * 256
+    st[OY] = 600 * 256
+    st[X] = 640 * 256
+    st[Y] = 440 * 256
+    drop_bone(mut st, 640, 440, 1)
+    for _i: u64 in 0..40 { let _ = step(mut st, 0) }
+    assert st[BONE] == 1 && st[FOUND] == 1 && st[sim.CTX] == sim.BURY
+    for i: u64 in 0..8 { let _ = step(mut st, if i == 0 { BARK_TAP } else { 0 }) }
+    assert st[BONE] == 0 && find_kind(st, BONE_AT, 640, 440) != 0
+    let q = find_kind(st, BONE_AT, 640, 440)
+    for _i: u64 in 0..70 { let _ = step(mut st, 0) }
+    st[X] = st[q + 1] * 256
+    st[Y] = st[q + 2] * 256
+    for _i: u64 in 0..4 { let _ = step(mut st, 0) }
+    assert st[BONE] == 1
+    for i: u64 in 0..160 { let _ = step(mut st, if i == 0 { 12 } else { 0 }) }
+    assert st[BONE] == 0 && st[BURIED] == 1
+    let m = find_kind(st, MOUND, 640, 440)
+    assert m != 0
+    // a dog with a nose for it
+    let b = PAIRS
+    st[X] = 200 * 256
+    st[Y] = 250 * 256
+    st[b] = 1
+    st[b + 1] = (st[m + 1] - 60) * 256
+    st[b + 2] = st[m + 2] * 256
+    st[b + 8] = st[b + 1]
+    st[b + 9] = st[b + 2]
+    st[b + 6] = m.to_i32()
+    for _i: u64 in 0..420 { let _ = step(mut st, 0) }
+    assert st[STOLEN] == 1 && st[BURIED] == 0 && st[m] != MOUND
+}
+
 test "a hole in the grass trips the owner" {
     let st = fresh(4)
     clear(mut st)
@@ -3295,6 +3461,7 @@ test "another dog marks over a mark, a bark drives it away with its owner" {
 
 
 test "no crown hides a bush or a bin" {
+    let looked: i32 = 0
     for seed: u32 in 1..10 {
         let st = fresh(seed * 911)
         for a: u64 in 0..PROP_N {
@@ -3305,12 +3472,14 @@ test "no crown hides a bush or a bin" {
                     if st[e] == BUSH || st[e] == sim.BIN || st[e] == CART || (st[e] == BED && st[e + 1] > 440 && st[e + 1] < 540) {
                         let aside = sim.abs(st[t + 1] - st[t + 2] - st[e + 1] + st[e + 2])
                         let above = (st[t + 1] + st[t + 2] - st[e + 1] - st[e + 2]) / 2 + 12
+                        looked += 1
                         assert aside >= 40 || above < 24 || above > 102
                     }
                 }
             }
         }
     }
+    assert looked > 100
 }
 
 test "a raided bin falls to the dog and stays down" {
