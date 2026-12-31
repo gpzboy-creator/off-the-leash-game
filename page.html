@@ -95,19 +95,20 @@ const S={mode:0,dist:2,y:3,vy:4,speed:5,flip:6,gap:10,combo:11,score:13,caught:2
 const TOWN=1,CHASE=0;
 const ACT=['','לאכול','להתפלש','להתנער','לנבוח','לחפור','לגנוב','לסמן','קקי'];
 const TASK=['לאכול מפח','להבריח יונים','ללכלך אנשים','לשבור דברים','להתפלש בבוץ','לחפור בערוגה','לגנוב פיקניק','לסמן עצים וברזים','עשה פיפי','עשה קקי','הבעלים זרקה','סוד'];
-const DOGS=['חום','שחור','מצויר','שחור חדש','גור'];
+// written by tools/character.py: [number in the game, name]
+const DOGS=[[0,"חום"],[3,"שחור"]];const DEFAULT_DOG=3;
 const SMOOTH=[S.dist,S.y,S.gap2,640,641,645,646,655,656,689,690];
 const $=i=>document.getElementById(i),c=$('c'),g=c.getContext('2d');
 const bytes=Uint8Array.from(atob(WASM),x=>x.charCodeAt(0));
-let hintKey=-1,hintFrom=0,wasReady=false,lastFray=0,skin=3,e,sp,pp,rp,prev=SMOOTH.map(()=>0),stick=[0,0],playing=false,over=false,won=false,held=false,pressed=false,actHeld=false,actPressed=false,best=0,sound=true,ac,last=0,acc=0;
-try{best=+localStorage.getItem('leash-best')||0;sound=localStorage.getItem('leash-sound')!=='0';const k=localStorage.getItem('leash-dog');if(k in DOGS)skin=+k}catch{}
+let hintKey=-1,hintFrom=0,wasReady=false,lastFray=0,skin=DEFAULT_DOG,e,sp,pp,rp,prev=SMOOTH.map(()=>0),stick=[0,0],playing=false,over=false,won=false,held=false,pressed=false,actHeld=false,actPressed=false,best=0,sound=true,ac,last=0,acc=0;
+try{best=+localStorage.getItem('leash-best')||0;sound=localStorage.getItem('leash-sound')!=='0';const k=localStorage.getItem('leash-dog');if(k!==null&&DOGS.some(d=>d[0]===+k))skin=+k}catch{}
 const st=()=>new Int32Array(e.memory.buffer,sp,N);
 function load(m){e=new WebAssembly.Instance(m).exports;e.__wasm_call_ctors?.();sp=e.blood_alloc(N*4,16)>>>0;pp=e.blood_alloc(MAXW*H*4,16)>>>0;rp=e.blood_alloc(N*4,16)>>>0;fresh();faces()}
 function fresh(){e.leash_init(sp,N,(Math.random()*2**31)>>>0,c.width);st()[S.skin]=skin;prev=SMOOTH.map(i=>st()[i])}
 // Each button shows its dog, painted by the game itself.
-function faces(){const w=260;DOGS.forEach((_,i)=>{e.leash_init(rp,N,3,w);const r=new Int32Array(e.memory.buffer,rp,N);r[S.scene]=CHASE;r[S.scene_t]=99;r[S.skin]=i;r[S.gap2]=25600;r[18]=20000;e.leash_draw(rp,N,pp,w*H,w);
+function faces(){const w=260;DOGS.forEach(([i])=>{e.leash_init(rp,N,3,w);const r=new Int32Array(e.memory.buffer,rp,N);r[S.scene]=CHASE;r[S.scene_t]=99;r[S.skin]=i;r[S.gap2]=25600;r[18]=20000;e.leash_draw(rp,N,pp,w*H,w);
   const im=new ImageData(new Uint8ClampedArray(e.memory.buffer,pp,w*H*4).slice(),w,H);$('dog'+i).querySelector('canvas').getContext('2d').putImageData(im,-61,-142)})}
-function pick(i){skin=i;st()[S.skin]=i;DOGS.forEach((_,k)=>$('dog'+k).setAttribute('aria-pressed',k===i));try{localStorage.setItem('leash-dog',i)}catch{}}
+function pick(i){skin=i;st()[S.skin]=i;DOGS.forEach(([k])=>$('dog'+k).setAttribute('aria-pressed',k===i));try{localStorage.setItem('leash-dog',i)}catch{}}
 function size(){const w=innerWidth,h=innerHeight;let v=Math.round(w*H/(h*(h<560?.86:.52)));v=Math.max(260,Math.min(MAXW,v));c.width=v;if(e)st()[S.view]=v;
   // keep room for the distance bar on wide, short windows
   const max=h*(h<560?.86:.52),wide=v/H*max;$('stage').style.width=Math.min(w,wide)+'px';$('stage').style.margin='0 auto';document.body.style.background=w>wide+2?'#3b4350':'#4c5563'}
@@ -226,8 +227,8 @@ addEventListener('keyup',x=>{if(keys.delete(x.code)){byKeys();return}const w=key
 const label=()=>{$('sound').textContent=sound?'צליל פועל':'צליל כבוי';$('sound').setAttribute('aria-pressed',sound)};
 $('sound').onclick=()=>{sound=!sound;label();try{localStorage.setItem('leash-sound',sound?1:0)}catch{}};
 addEventListener('resize',size);
-$('dogs').innerHTML=DOGS.map((n,i)=>`<button id="dog${i}" aria-pressed="${i===skin}"><canvas width="72" height="52"></canvas><span>${n}</span></button>`).join('');
-DOGS.forEach((_,i)=>$('dog'+i).onclick=()=>pick(i));
+$('dogs').innerHTML=DOGS.map(([i,n])=>`<button id="dog${i}" aria-pressed="${i===skin}"><canvas width="72" height="52"></canvas><span>${n}</span></button>`).join('');
+DOGS.forEach(([i])=>$('dog'+i).onclick=()=>pick(i));
 let mod;label();size();
 WebAssembly.compile(bytes).then(m=>{mod=m;load(m);document.body.classList.remove('wait');last=performance.now();requestAnimationFrame(tick)}).catch(x=>{console.error(x);document.body.classList.add('wait')});
 }

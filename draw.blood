@@ -516,43 +516,12 @@ fn pup_pixel(f: i32, x: i32, y: i32, dirt: i32, leaves: i32, soak: i32) -> u32 {
     if k >= pup.CLEAN_FROM { c } else { grubby(c, x, y - 8, dirt, leaves, soak) }
 }
 
-/// Which frame shows the detailed dog, or -1 for the others.
-fn hero_frame(st: [i32]) -> i32 {
-    if st[sim.SKIN] != 4 { return -1 }
-    let act = st[sim.ACT]
-    let at = st[sim.ACT_T]
-    if st[sim.MODE] == 1 { return 0 }
-    if st[sim.STUN] > 0 { return 47 }
-    if act != 0 && at > 0 {
-        if act == sim.SHAKE { return 46 + at / 2 % 5 }
-        if act == sim.WALLOW { return 53 + (if at < 5 { 0 } else if at < 10 { 1 } else if at < 50 { 2 + at / 5 % 4 } else if at < 55 { 6 } else { 7 }) }
-        if act == sim.POOP { return 69 + (if at < 5 { 0 } else if at < 10 { 1 } else if at < 52 { 2 + at / 7 % 4 } else { 7 }) }
-        if act == sim.PEE { return 77 + (if at < 5 { 1 } else if at < 40 { 3 + at / 6 % 3 } else { 6 }) }
-        if feeding(act) { return 47 + at / 7 % 2 }
-        if act == sim.BARK { return at / 4 % 2 * 2 }
-    }
-    if st[sim.FLIP] > 0 { return 4 }
-    if st[sim.SCENE] == game.TOWN && st[town.WET] == 1 && st[town.HOP_T] == 0 && st[sim.LOOK] == 0 {
-        return 61 + st[sim.TICK] / (if st[sim.STILL] == 1 { 9 } else { 5 }) % 8
-    }
-    let first = st[sim.LOOK] * 9
-    if st[sim.STILL] == 1 { return first }
-    first + 1 + (if st[sim.SCENE] == game.TOWN { st[sim.GAIT] } else { st[sim.PHASE] }) * 8 / 65536
-}
-
-fn hero_pixel(f: i32, x: i32, y: i32, dirt: i32, leaves: i32, soak: i32) -> u32 {
-    let k = cel(cast.HERO + f, x + 8, y + 8)
-    if k == 0 { return 0 }
-    let c = rgb(cast.PAL[k.to_u64()])
-    if k >= pup.CLEAN_FROM { c } else { grubby(c, x, y - 8, dirt, leaves, soak) }
-}
-
 fn move_pixel(f: i32, x: i32, y: i32, dirt: i32, leaves: i32, soak: i32) -> u32 {
     if x < 0 || x >= pup.W || y < 0 || y >= pup.H { return 0 }
     let i = (f * pup.W * pup.H + y * pup.W + x).to_u32()
     let k = ((moves.PIX[(i >> 4).to_u64()] >> ((i & 15) * 4).to_u64()) & 15).to_u32()
     if k == 0 { return 0 }
-    let c = rgb(moves.PAL[(if f < 32 || (f >= 64 && f < 80) { k } else { k + 16 }).to_u64()])
+    let c = rgb(moves.PAL[(moves.WHO[f.to_u64()].to_u32() * 16 + k).to_u64()])
     if k >= pup.CLEAN_FROM { c } else { grubby(c, x, y - 8, dirt, leaves, soak) }
 }
 
@@ -576,35 +545,60 @@ fn stream(st: [i32], mut px: [u32], p: Pic, x: i32, neck: i32) {
     }
 }
 
-/// The chosen dog, with its red leash behind it.
-/// Which frame of shaking, rolling or swimming shows the dog now, or -1.
-fn move_frame(st: [i32]) -> i32 {
-    let skin = st[sim.SKIN]
-    if skin == 2 || skin == 4 || st[sim.MODE] == 1 || st[sim.STUN] > 0 { return -1 }
-    let set: i32 = if skin == 0 { 0 } else { 32 }
-    let act = st[sim.ACT]
-    let at = st[sim.ACT_T]
-    if act == sim.SHAKE && at > 0 { return set + 1 + at / 2 % 6 }
-    if act == sim.WALLOW && at > 0 {
-        let k: i32 = if at < 5 { 0 } else if at < 10 { 1 } else if at < 50 { 2 + at / 5 % 4 } else if at < 55 { 6 } else { 7 }
-        return set + 8 + k
-    }
-    if feeding(act) && at > 0 {
-        let first: i32 = if skin == 0 { 64 } else { 80 }
-        if act != sim.EAT || st[sim.SCENE] != game.TOWN { return first + 8 + (if at < 5 { 1 } else { 2 + at / 6 % 5 }) }
-        // up, push three times, down and away, then the feast
-        if at < town.RAID_TIP { return first + (if at < 4 { 0 } else if at < 8 { 1 } else if at < 12 { 2 } else { 3 + at / 5 % 3 }) }
-        if at < town.RAID_CRASH { return first + (if at < town.RAID_TIP + 5 { 6 } else { 7 }) }
-        return first + 8 + (if at < town.RAID_CRASH + 5 { 0 } else if at < town.RAID_CRASH + 9 { 1 } else { 2 + at / 6 % 5 })
-    }
-    if act == sim.POOP && at > 0 {
-        let k: i32 = if at < 5 { 0 } else if at < 10 { 1 } else if at < 52 { 2 + at / 7 % 5 } else { 7 }
-        return set + 24 + k
-    }
-    if act == 0 && st[sim.SCENE] == game.TOWN && st[town.WET] == 1 && st[town.HOP_T] == 0 && (skin != 3 || st[sim.LOOK] == 0) {
-        return set + 16 + st[sim.TICK] / (if st[sim.STILL] == 1 { 9 } else { 5 }) % 8
+/// Which of the dogs in moves.blood is chosen, or -1 for one that the code draws.
+fn drawn(st: [i32]) -> i32 {
+    for d: i32 in 0i32..moves.DOGS {
+        if moves.SKIN[d.to_u64()] == st[sim.SKIN] { return d }
     }
     -1
+}
+
+/// Which frame of moves.blood shows the dog now, or -1 when the code draws it.
+/// A dog with running frames of its own never comes back with -1.
+fn move_frame(st: [i32]) -> i32 {
+    let d = drawn(st)
+    if d < 0 { return -1 }
+    let run = moves.RUN[d.to_u64()]
+    if st[sim.MODE] == 1 || st[sim.STUN] > 0 { return run }
+    let act = st[sim.ACT]
+    let at = st[sim.ACT_T]
+    let raid = act == sim.EAT && st[sim.SCENE] == game.TOWN
+    let swims = st[sim.SCENE] == game.TOWN && st[town.WET] == 1 && st[town.HOP_T] == 0
+    let trick: i32 = if act == 0 || at == 0 {
+        // from other sides than its own the dog paddles as it runs, if it has the frames
+        if act == 0 && swims && (st[sim.LOOK] == 0 || (run < 0 && st[sim.SKIN] != 3)) { moves.SWIM } else { -1 }
+    } else if feeding(act) {
+        if raid && at < town.RAID_CRASH { moves.CLIMB } else { moves.GOBBLE }
+    } else if act == sim.SHAKE { moves.SHAKE } else if act == sim.WALLOW { moves.ROLL } else if act == sim.POOP { moves.POOP } else if act == sim.PEE { moves.PEE } else { -1 }
+    if trick >= 0 {
+        let first = moves.AT[(d * moves.MOVES + trick).to_u64()]
+        // not drawn yet: it stands
+        if first < 0 { return run }
+        let k: i32 = if trick == moves.SHAKE {
+            1 + at / 2 % 6
+        } else if trick == moves.ROLL {
+            if at < 5 { 0 } else if at < 10 { 1 } else if at < 50 { 2 + at / 5 % 4 } else if at < 55 { 6 } else { 7 }
+        } else if trick == moves.SWIM {
+            st[sim.TICK] / (if st[sim.STILL] == 1 { 9 } else { 5 }) % 8
+        } else if trick == moves.POOP {
+            if at < 5 { 0 } else if at < 10 { 1 } else if at < 52 { 2 + at / 7 % 5 } else { 7 }
+        } else if trick == moves.PEE {
+            if at < 5 { 1 } else if at < 40 { 3 + at / 6 % 3 } else { 6 }
+        } else if trick == moves.CLIMB {
+            // up, push three times, down and away
+            if at < 4 { 0 } else if at < 8 { 1 } else if at < 12 { 2 } else if at < town.RAID_TIP { 3 + at / 5 % 3 } else if at < town.RAID_TIP + 5 { 6 } else { 7 }
+        } else {
+            let since: i32 = if raid { at - town.RAID_CRASH } else { at }
+            if since < 5 { 0 } else if since < 9 { 1 } else { 2 + at / 6 % 5 }
+        }
+        return first + k
+    }
+    if run < 0 { return -1 }
+    if act == sim.BARK { return run + at / 4 % 2 * 2 }
+    if st[sim.FLIP] > 0 { return run + 4 }
+    let view = run + st[sim.LOOK] * 9
+    if st[sim.STILL] == 1 { return view }
+    view + 1 + (if st[sim.SCENE] == game.TOWN { st[sim.GAIT] } else { st[sim.PHASE] }) * 8 / 65536
 }
 
 /// The coat with mud, leaves and water on it, each from 0 to 100. The spots were
@@ -662,13 +656,13 @@ pub fn dog(st: [i32], mut px: [u32], p: Pic, x: i32) {
         if st[sim.STILL] == 1 && act == 0 { IDLE } else { st[sim.PHASE] * RUN / 65536 + muzzle(act, at) }
     }
     let mf = move_frame(st)
-    let hf = hero_frame(st)
-    let rolling = settled && act == sim.WALLOW && mf < 0 && hf < 0
+    let own = drawn(st)
+    let rolling = settled && act == sim.WALLOW && mf < 0
     let climbing = settled && act == sim.EAT && st[sim.SCENE] == game.TOWN && at > 4 && at < town.RAID_TIP
     let clumsy = st[sim.SKIN] != 2
     let tmp: [u32; 4096] = [0u32; 4096]
     let pf = pup_frame(st)
-    if clumsy && pf < 0 && mf < 0 && hf < 0 { mutt(st, mut tmp, if st[sim.SKIN] == 3 { 1 } else { st[sim.SKIN] }) }
+    if clumsy && pf < 0 && mf < 0 { mutt(st, mut tmp, if st[sim.SKIN] == 3 { 1 } else { st[sim.SKIN] }) }
 
     let sh = std.num.max(24 - y / 5, 9)
     shade(mut px, p, x + 34, GROUND + 9, sh, 2)
@@ -676,8 +670,8 @@ pub fn dog(st: [i32], mut px: [u32], p: Pic, x: i32) {
     let turn: i32 = if flipping {
         0 - (sim.FLIP_LEN - st[sim.FLIP]) * 256 / sim.FLIP_LEN
     } else if climbing {
-        // hanging on the rim: the brown one needs to stretch more, the others only tilt
-        let most: i32 = if mf < 0 { 34 } else if st[sim.SKIN] == 0 { 14 } else { 6 }
+        // hanging on the rim: how much a dog leans is in characters.json
+        let most: i32 = if own < 0 { 34 } else { moves.STRETCH[own.to_u64()] }
         0 - std.num.min((at - 4) * 5, most) + wave(at * 20) / 90
     } else if rolling {
         std.num.min(at * 16, 128) + wave(at * 7) / 18
@@ -690,14 +684,14 @@ pub fn dog(st: [i32], mut px: [u32], p: Pic, x: i32) {
     let cx: i32 = if rolling { x + 34 + wave(at * 9) / 60 } else if act == sim.BARK && muzzle(act, at) == OPEN { x + 33 } else { x + 34 }
     let hips: i32 = if clumsy { 16 } else { 18 }
     let neck: i32 = if clumsy { 22 } else { 28 }
-    let cy: i32 = if rolling { foot - hips + std.num.min(at, 6) } else { foot - hips * squash / 256 - if climbing { 0 - turn / (if mf < 0 { 9 } else { 5 }) } else { 0 } }
+    let cy: i32 = if rolling { foot - hips + std.num.min(at, 6) } else { foot - hips * squash / 256 - if climbing { 0 - turn / (if turn < -20 { 9 } else { 5 }) } else { 0 } }
 
     if caught {
         line(mut px, p, x + 3, GROUND - 20, x + 22, GROUND - 14, 2, rgb(0xe23b34))
         line(mut px, p, x + 22, GROUND - 14, x + 44, foot - neck, 2, rgb(0xe23b34))
     }
     let look = st[sim.LOOK]
-    let turned = (pf >= 0 || (hf >= 0 && act == 0 && !caught)) && look != 0
+    let turned = (pf >= 0 || (own >= 0 && moves.RUN[own.to_u64()] >= 0 && act == 0 && !caught)) && look != 0
     let tied = st[town.LEASH] == 1
     if turned && !tied && (look == 3 || look == 4) { stream(st, mut px, p, x + 34, foot - 21) }
     if !caught && !settled && !flipping && !turned && !tied {
@@ -727,10 +721,7 @@ pub fn dog(st: [i32], mut px: [u32], p: Pic, x: i32) {
             let rv = (vv * c - u * s) / 256
             let fx = 34 + ru
             let fy = 30 + rv
-            if hf >= 0 {
-                let c = hero_pixel(hf, 32 + ru, 35 + rv, dirt, leaves, soak)
-                if c != 0 { put(mut px, p, cx + u + sway, cy + v, c) }
-            } else if mf >= 0 || pf >= 0 {
+            if mf >= 0 || pf >= 0 {
                 let c: u32 = if mf >= 0 { move_pixel(mf, 32 + ru, 35 + rv, dirt, leaves, soak) } else { pup_pixel(pf, 32 + ru, 35 + rv, dirt, leaves, soak) }
                 if c != 0 { put(mut px, p, cx + u + sway, cy + v, c) }
             } else if clumsy {
@@ -871,11 +862,11 @@ fn mudspots(mut tmp: [u32], q: Pic) {
     }
 }
 
-/// A passer-by with the feet at x + 6, one of four. `flag` counts from when mud hit,
+/// A passer-by with the feet at x + 6, one of cast.PEOPLE. `flag` counts from when mud hit,
 /// `fright` counts down after a scare, `back` is seen walking away.
 pub fn person(st: [i32], mut px: [u32], p: Pic, x: i32, flag: i32, variant: i32, fright: i32, back: bool) {
-    let who = variant % 5 % 4
-    let base: i32 = match who { 0 => cast.GRANDMA, 1 => cast.BOSS, 2 => cast.TOURIST, _ => cast.JOGGER }
+    let who = variant % sim.FOLK % cast.PEOPLE.len().to_i32()
+    let base = cast.PEOPLE[who.to_u64()]
     let f: i32 = if flag > 0 && flag < 32 {
         18 + flag / 4
     } else if flag > 0 {

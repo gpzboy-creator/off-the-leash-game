@@ -1,0 +1,29 @@
+{
+ "dog_moves": [
+  {"id": "shake", "prompt": "the dog plants its four paws and shakes its whole wet body very fast from side to side, ears flapping out, eyes shut, then stands again"},
+  {"id": "roll", "prompt": "the dog drops down, rolls over onto its back, wriggles happily upside down with all four legs waving in the air, then rolls back"},
+  {"id": "swim", "prompt": "the dog swims in place, body stretched horizontal, head held high, front and hind legs paddling in quick circles under the body"},
+  {"id": "poop", "prompt": "the dog lowers its rear and squats to poop, back rounded, tail lifted up, straining with a concentrated face, then stands up relieved"},
+  {"id": "climb", "prompt": "the dog rears up on its hind legs, body upright, both front paws raised high in front resting on top of an invisible tall box, pushes hard forward with the front paws, tail wagging, then drops back down on four legs"},
+  {"id": "gobble", "prompt": "the dog lowers its head to the ground in front of it, rear end up, and greedily gobbles food from the floor, head bobbing and shaking, chewing, tail wagging fast"},
+  {"id": "pee", "prompt": "the dog lifts one hind leg high to the side to pee on a tree, balancing on three legs, proud relieved face, then puts the leg down"}
+ ],
+ "dog_run": {"views": ["e", "ne", "n", "s", "se"], "prompt": "the dog runs forward in place at full speed, big bounding strides, legs stretching far forward and back, ears and tail flying, happy"},
+ "person_moves": [
+  {"id": "walk_se", "view": "se", "prompt": "the person walks forward in place with a steady relaxed stride, legs alternating with clear steps, arms swinging"},
+  {"id": "walk_ne", "view": "ne", "prompt": "the person walks forward in place with a steady relaxed stride, legs alternating with clear steps, arms swinging"},
+  {"id": "shock", "view": "se", "prompt": "the person is startled: jumps up in shock, throws both arms high in the air, mouth wide open screaming, then lands trembling"},
+  {"id": "fall", "view": "se", "prompt": "the person trips over a rope, flies forward with arms flailing, falls flat on the ground face down, lies there, then lifts the head dizzy"}
+ ],
+ "characters": [
+  {"id": "brown", "kind": "dog", "name": "חום", "skin": 0, "in_game": true, "by_code": ["run", "pee"], "stretch": 14, "clean": ["e23b34", "ffd44f", "ffffff", "f0718a", "1d2f3a"]},
+  {"id": "black", "kind": "dog", "name": "שחור", "skin": 3, "in_game": true, "default": true, "by_code": ["run", "pee"], "stretch": 6, "palette": "pup"},
+  {"id": "hero", "kind": "dog", "name": "גור", "skin": 4, "in_game": false, "by_code": [], "stretch": 34, "clean": ["e02834", "ffc94a", "fcfcfc", "f06482", "0a0832"], "views": {"e": 1, "ne": 2, "n": 3, "s": 7, "se": 0}},
+  {"id": "black-old", "kind": "dog", "name": "שחור ישן", "skin": 1, "in_game": false, "by_code": ["everything"]},
+  {"id": "drawn", "kind": "dog", "name": "מצויר", "skin": 2, "in_game": false, "by_code": ["everything"]},
+  {"id": "grandma", "kind": "person", "name": "סבתא", "in_game": true, "clean": ["ffffff", "080830"], "views": {"se": 0, "ne": 2}},
+  {"id": "boss", "kind": "person", "name": "איש עסקים", "in_game": true, "clean": ["ffffff", "080830"], "views": {"se": 1, "ne": 3}},
+  {"id": "tourist", "kind": "person", "name": "תייר", "in_game": true, "clean": ["ffffff", "080830"], "views": {"se": 0, "ne": 3}},
+  {"id": "jogger", "kind": "person", "name": "רצה", "in_game": true, "clean": ["ffffff", "080830"], "views": {"se": 0, "ne": 2}}
+ ]
+}
