@@ -6,7 +6,9 @@
   {"id": "poop", "prompt": "the dog lowers its rear and squats to poop, back rounded, tail lifted up, straining with a concentrated face, then stands up relieved"},
   {"id": "climb", "prompt": "the dog rears up on its hind legs, body upright, both front paws raised high in front resting on top of an invisible tall box, pushes hard forward with the front paws, tail wagging, then drops back down on four legs"},
   {"id": "gobble", "prompt": "the dog lowers its head to the ground in front of it, rear end up, and greedily gobbles food from the floor, head bobbing and shaking, chewing, tail wagging fast"},
-  {"id": "pee", "prompt": "the dog lifts one hind leg high to the side to pee on a tree, balancing on three legs, proud relieved face, then puts the leg down"}
+  {"id": "pee", "prompt": "the dog lifts one hind leg high to the side to pee on a tree, balancing on three legs, proud relieved face, then puts the leg down"},
+  {"id": "dig", "prompt": "the dog digs furiously in the ground in front of it, both front paws scooping wildly one after the other, head down, rear end up, clumps of brown dirt flying backwards between its hind legs, crazed happy face"},
+  {"id": "chew", "prompt": "the dog stands and chews a big mouthful of garbage with bulging cheeks, a yellow banana peel hanging from its mouth, jaw moving up and down, head bobbing, very pleased"}
  ],
  "dog_run": {"views": ["e", "ne", "n", "s", "se"], "prompt": "the dog runs forward in place at full speed, big bounding strides, legs stretching far forward and back, ears and tail flying, happy"},
  "person_moves": [

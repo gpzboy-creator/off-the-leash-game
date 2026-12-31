@@ -563,12 +563,15 @@ fn move_frame(st: [i32]) -> i32 {
     let act = st[sim.ACT]
     let at = st[sim.ACT_T]
     let raid = act == sim.EAT && st[sim.SCENE] == game.TOWN
+    let munching = st[sim.SCENE] == game.TOWN && st[town.CHEW_T] > 0 && act == 0 && st[sim.STILL] == 1
     let swims = st[sim.SCENE] == game.TOWN && st[town.WET] == 1 && st[town.HOP_T] == 0
     let trick: i32 = if act == 0 || at == 0 {
         // from other sides than its own the dog paddles as it runs, if it has the frames
-        if act == 0 && swims && (st[sim.LOOK] == 0 || (run < 0 && st[sim.SKIN] != 3)) { moves.SWIM } else { -1 }
+        if munching && !swims { moves.CHEW } else if act == 0 && swims && (st[sim.LOOK] == 0 || (run < 0 && st[sim.SKIN] != 3)) { moves.SWIM } else { -1 }
+    } else if act == sim.DIG {
+        moves.DIG
     } else if feeding(act) {
-        if raid && at < town.RAID_CRASH { moves.CLIMB } else { moves.GOBBLE }
+        if raid && at < town.RAID_CRASH { moves.CLIMB } else if raid && at >= town.RAID_OUT { moves.CHEW } else { moves.GOBBLE }
     } else if act == sim.SHAKE { moves.SHAKE } else if act == sim.WALLOW { moves.ROLL } else if act == sim.POOP { moves.POOP } else if act == sim.PEE { moves.PEE } else { -1 }
     if trick >= 0 {
         let first = moves.AT[(d * moves.MOVES + trick).to_u64()]
@@ -582,6 +585,11 @@ fn move_frame(st: [i32]) -> i32 {
             st[sim.TICK] / (if st[sim.STILL] == 1 { 9 } else { 5 }) % 8
         } else if trick == moves.POOP {
             if at < 5 { 0 } else if at < 10 { 1 } else if at < 52 { 2 + at / 7 % 5 } else { 7 }
+        } else if trick == moves.DIG {
+            // all paws, no plan
+            1 + at / 3 % 7
+        } else if trick == moves.CHEW {
+            st[sim.TICK] / 6 % 8
         } else if trick == moves.PEE {
             if at < 5 { 1 } else if at < 40 { 3 + at / 6 % 3 } else { 6 }
         } else if trick == moves.CLIMB {
@@ -692,7 +700,7 @@ pub fn dog(st: [i32], mut px: [u32], p: Pic, x: i32) {
     }
     let look = st[sim.LOOK]
     let turned = (pf >= 0 || (own >= 0 && moves.RUN[own.to_u64()] >= 0 && act == 0 && !caught)) && look != 0
-    let tied = st[town.LEASH] == 1
+    let tied = st[town.LEASH] != 0
     if turned && !tied && (look == 3 || look == 4) { stream(st, mut px, p, x + 34, foot - 21) }
     if !caught && !settled && !flipping && !turned && !tied {
         // the loose end of the leash, whipping behind the dog
@@ -862,6 +870,33 @@ fn mudspots(mut tmp: [u32], q: Pic) {
     }
 }
 
+/// The dog from elsewhere: the black one in white, with a blue collar.
+pub fn stranger(mut px: [u32], p: Pic, x: i32, f: i32) {
+    shade(mut px, p, x, GROUND + 9, 22, 2)
+    for v: i32 in 0i32..pup.H {
+        for u: i32 in 0i32..pup.W {
+            let i = (f * pup.W * pup.H + v * pup.W + u).to_u32()
+            let k = ((pup.PIX[(i >> 4).to_u64()] >> ((i & 15) * 4).to_u64()) & 15).to_u32()
+            if k != 0 {
+                let c = pup.PAL[k.to_u64()]
+                let light = ((c >> 16 & 255) + (c >> 8 & 255) + (c & 255)).to_i32() / 3
+                let out: u32 = if k == 11 {
+                    rgb(0x2f7fe0)
+                } else if k == 13 {
+                    rgb(0xb98a5a)
+                } else if k > 11 {
+                    rgb(c)
+                } else {
+                    // the darker it was the more it is shadow
+                    let g = sim.clamp(176 + light, 0, 250).to_u32()
+                    rgb(g << 16 | (g - 8) << 8 | (g - 24))
+                }
+                put(mut px, p, x - 32 + u, GROUND + 10 - 52 + v, out)
+            }
+        }
+    }
+}
+
 /// A passer-by with the feet at x + 6, one of cast.PEOPLE. `flag` counts from when mud hit,
 /// `fright` counts down after a scare, `back` is seen walking away.
 pub fn person(st: [i32], mut px: [u32], p: Pic, x: i32, flag: i32, variant: i32, fright: i32, back: bool) {
@@ -871,6 +906,9 @@ pub fn person(st: [i32], mut px: [u32], p: Pic, x: i32, flag: i32, variant: i32,
         18 + flag / 4
     } else if flag > 0 {
         0
+    } else if fright > town.TIPSY {
+        // over a hole or a table: flat on the ground
+        26 + sim.clamp((town.TIPSY + 100 - fright) / 5, 0, 7)
     } else if fright > 0 {
         18 + sim.clamp((31 - fright) / 4, 0, 7)
     } else {
