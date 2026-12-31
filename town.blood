@@ -69,9 +69,9 @@ pub const STRIDE: u64 = 1850  // 1 while she walks
 pub const FRAY: u64 = 1851    // 0 to 100, how far the leash is torn
 const ROPE: i32 = 56          // px on the map
 const BEND_LEN: i32 = 72
-pub const SNIFF: i32 = 44       // before the business: the nose, then a few circles
+pub const SNIFF: i32 = 44       // before the business: the nose, then one slow circle
 pub const CIRCLE: i32 = 100
-const POOP_LEN: i32 = 152
+pub const POOP_LEN: i32 = 230
 pub const HVIEW: u64 = 697    // which of her pictures: 0 side, 1 away, 2 toward us
 pub const CARRY: u64 = 1852   // 1 while she carries the bag to a bin
 pub const TOSS_T: u64 = 1853  // frames left of throwing it
@@ -2152,15 +2152,15 @@ fn mischief(mut st: [i32], held: bool) -> u32 {
         let here_y = st[Y] / 256
         let fine = decent(here_x, here_y)
         if t > SNIFF && t <= CIRCLE {
-            // three times round, as every dog knows it has to be
-            let a = (t - SNIFF) * 13
+            // once round, slowly: this has to be the right spot
+            let a = (t - SNIFF) * 256 / (CIRCLE - SNIFF)
             let vx = draw.wave(a) * 5 / 8
             let vy = draw.wave(a + 64) * 5 / 8
             st[X] = st[X] + vx
             st[Y] = st[Y] + vy
             face(mut st, vx - vy, (vx + vy) * 2 / 3)
-            st[sim.PHASE] = (st[sim.PHASE] + 2300) % 65536
-            st[sim.GAIT] = (st[sim.GAIT] + 1150) % 65536
+            st[sim.PHASE] = (st[sim.PHASE] + 1500) % 65536
+            st[sim.GAIT] = (st[sim.GAIT] + 750) % 65536
         }
         if t == CIRCLE + 1 { st[sim.LOOK] = 0 }
         if t > SNIFF + 14 && t < POOP_LEN - 6 && !fine && watching(st) {
@@ -2196,7 +2196,8 @@ fn mischief(mut st: [i32], held: bool) -> u32 {
             sim.points(mut st, 40)
             return ev | sim.EV_TRICK | sim.EV_PLOP
         }
-        if !held && t > 10 { st[sim.ACT] = 0 }
+        // past the sniffing it goes on by itself; the stick still walks away
+        if !held && t > 10 && t <= SNIFF { st[sim.ACT] = 0 }
         return 0
     }
     if act == sim.BURY {
@@ -3746,7 +3747,7 @@ test "not on the pavement, unless she is busy talking" {
         st[OX] = 530 * 256
         st[OY] = 595 * 256
         add(mut st, sim.PERSON, 556, 595, 0)
-        for i: u64 in 0..190 {
+        for i: u64 in 0..270 {
             if busy == 1 {
                 st[CHAT_T] = 50
                 st[CHAT_E] = PROPS.to_i32()

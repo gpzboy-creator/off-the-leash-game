@@ -494,7 +494,7 @@ pub fn hearts(mut px: [u32], p: Pic, x: i32, y: i32, t: i32) {
     }
 }
 
-/// Three times round before the business.
+/// Once round before the business.
 fn circling(st: [i32]) -> bool { st[sim.SCENE] == game.TOWN && st[sim.ACT] == sim.POOP && st[sim.ACT_T] > town.SNIFF && st[sim.ACT_T] <= town.CIRCLE }
 
 /// The PixelLab dog while it runs or stands; its mischief is the clumsy dog's own.
@@ -596,7 +596,7 @@ fn move_frame(st: [i32]) -> i32 {
             st[sim.TICK] / (if st[sim.STILL] == 1 { 9 } else { 5 }) % 8
         } else if trick == moves.POOP {
             let t = at - town.CIRCLE
-            if t < 5 { 0 } else if t < 10 { 1 } else if t < 46 { 2 + t / 7 % 5 } else { 7 }
+            if t < 5 { 0 } else if t < 10 { 1 } else if t < town.POOP_LEN - town.CIRCLE - 8 { 2 + t / 11 % 5 } else { 7 }
         } else if trick == moves.DIG {
             // all paws, no plan
             1 + at / 3 % 7
