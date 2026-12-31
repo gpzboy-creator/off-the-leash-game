@@ -27,6 +27,10 @@ pub const CAMY: u64 = 656
 pub const HIDDEN: u64 = 657  // 1 in a bush
 pub const TARGET: u64 = 658  // slot of what the button would use, or 0
 pub const VIEW_W: u64 = 659  // px, set by the page
+pub const VIEW_H: u64 = 3146 // px, set by the page
+pub const MAP: u64 = 3144    // 1 when the page wants the map in the corner
+const JUMP_T: u64 = 3145     // frames left of a jump on the spot
+const JUMP_LEN: i32 = 26
 pub const TASKS: u64 = 660   // 3 of kind, amount, progress
 pub const STREAK: u64 = 669  // frames since the last mischief
 pub const WET: u64 = 670     // 1 while the dog swims
@@ -199,6 +203,9 @@ const HOP_LEN: i32 = 18
 pub const TREES: i32 = 15
 
 /// Map to screen, for positions in FP.
+/// How many rows of the picture the page shows.
+pub fn view_h(st: [i32]) -> i32 { if st[VIEW_H] == 0 { draw.H } else { sim.clamp(st[VIEW_H], draw.H, draw.TALL) } }
+
 pub fn screen_x(st: [i32], x: i32, y: i32) -> i32 { (x - y + ORIGIN_X * 256 - st[CAMX]) / 256 }
 pub fn screen_y(st: [i32], x: i32, y: i32) -> i32 { ((x + y) / 2 + ORIGIN_Y * 256 - st[CAMY]) / 256 }
 
@@ -246,8 +253,10 @@ fn scatter(mut st: [i32], kind: i32, spots: [i32], count: i32) {
 /// Lay out the neighborhood for the current round.
 pub fn enter(mut st: [i32]) {
     let view = st[VIEW_W]
+    let high = st[VIEW_H]
     for i: u64 in sim.CHASE_END..sim.SIZE { st[i] = 0 }
     st[VIEW_W] = view
+    st[VIEW_H] = high
     for t: u64 in [sim.MODE, sim.Y, sim.VY, sim.FLIP, sim.STUN, sim.SAFE, sim.SQUASH, sim.ACT, sim.ACT_T, sim.OWNER_T, sim.WANT, sim.CAUGHT_T, sim.POP_T] { st[t] = 0 }
     st[X] = 540 * 256
     st[Y] = 420 * 256
@@ -2526,6 +2535,7 @@ fn catch_dog(mut st: [i32]) {
     st[sim.LOOK] = 0
     st[sim.Y] = 0
     st[HOP_T] = 0
+    st[JUMP_T] = 0
     st[HIDDEN] = 0
     st[sim.ACT] = 0
     st[sim.STILL] = 1
@@ -2795,7 +2805,8 @@ fn live(mut st: [i32]) -> u32 {
 }
 
 fn camera(mut st: [i32], rate: i32) {
-    let w = sim.clamp(st[VIEW_W], 200, 440)
+    let w = sim.clamp(st[VIEW_W], 200, 600)
+    let h = view_h(st)
     // on the walk both of them stay in view
     let tied = st[LEASH] == 1
     let mx: i32 = if tied { (st[X] + st[OX]) / 2 } else { st[X] }
@@ -2804,7 +2815,7 @@ fn camera(mut st: [i32], rate: i32) {
     let py = (mx + my) / 512 + ORIGIN_Y
     let ahead: i32 = if tied { 0 } else { st[FACE] * 24 }
     let cx = sim.clamp(px + ahead - w / 2, 0, PIC_W - w)
-    let cy = sim.clamp(py - (if tied { 138 } else { 128 }), 0, PIC_H - draw.H)
+    let cy = sim.clamp(py - h / 2 - (if tied { 26 } else { 16 }), 0, PIC_H - h)
     st[CAMX] = st[CAMX] + (cx * 256 - st[CAMX]) / rate
     st[CAMY] = st[CAMY] + (cy * 256 - st[CAMY]) / rate
 }
@@ -2858,7 +2869,15 @@ pub fn step(mut st: [i32], input: u32) -> u32 {
             burst(mut st, 1, cx, cy, 18, 200, 60, 5 + st[CHEW_T] % 4)
         }
     }
-    let idle = st[HOP_T] == 0 && (act == 0 || act == sim.BARK)
+    let idle = st[HOP_T] == 0 && st[JUMP_T] == 0 && (act == 0 || act == sim.BARK)
+    if st[JUMP_T] > 0 {
+        st[JUMP_T] = if st[HOP_T] > 0 || st[HIDDEN] == 1 || st[WET] == 1 { 0 } else { st[JUMP_T] - 1 }
+        if st[HOP_T] == 0 { st[sim.Y] = 256 * 20 * (JUMP_LEN - st[JUMP_T]) * st[JUMP_T] * 4 / (JUMP_LEN * JUMP_LEN) }
+        if st[JUMP_T] == 0 && st[HOP_T] == 0 { burst(mut st, 3, st[X] / 256, st[Y] / 256, 4, 300, 40, 6) }
+    } else if input & 2 != 0 && act == 0 && st[HOP_T] == 0 && st[HIDDEN] == 0 && st[WET] == 0 && st[BONE] != 2 {
+        st[JUMP_T] = JUMP_LEN
+        ev = ev | sim.EV_JUMP
+    }
     if idle && input & MARK_TAP != 0 && st[SPOT] != 0 {
         begin(mut st, sim.PEE)
     } else if idle && input & BARK_TAP != 0 && act == 0 {
@@ -3120,6 +3139,19 @@ test "a leap into a bush, and out again full of leaves" {
     // shaking gets rid of most of them
     for i: u64 in 0..60 { let _ = step(mut st, if i == 12 { 12 } else { 0 }) }
     assert st[LEAVES] > 10 && st[LEAVES] < 25
+}
+
+test "a jump goes up, comes down and moves nothing else" {
+    let st = fresh(4)
+    clear(mut st)
+    st[OX] = 0
+    let x = st[X]
+    let top: i32 = 0
+    for i: u64 in 0..40 {
+        let _ = step(mut st, if i == 0 { 2 } else { 0 })
+        top = std.num.max(top, st[sim.Y])
+    }
+    assert top > 4000 && st[sim.Y] == 0 && st[JUMP_T] == 0 && st[X] == x
 }
 
 test "a swim leaves the dog wet, and a shake dries it" {

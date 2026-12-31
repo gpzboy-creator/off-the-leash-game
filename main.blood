@@ -12,7 +12,8 @@ pub fn leash_init(mut st: [i32], seed: u32, view: i32) { game.start(mut st, seed
 @export("leash_step")
 pub fn leash_step(mut st: [i32], input: u32) -> u32 { game.step(mut st, input) }
 
-/// Paint the whole frame, `w` by 224 pixels.
+/// Paint a frame into a picture of `w` by 600 pixels. The neighborhood fills as many
+/// rows as the page shows, the chase and the ending the first 224.
 @export("leash_draw")
 pub fn leash_draw(st: [i32], mut px: [u32], w: i32) { game.frame(st, mut px, w) }
 

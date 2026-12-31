@@ -5,17 +5,17 @@ namespace street
 const G: i32 = 191           // the row where the chase puts things on the ground
 
 /// A brush for something standing at row `y` of the picture.
-fn at(w: i32, y: i32) -> draw.Pic { draw.Pic { w, h: draw.H, dy: y - G } }
+fn at(w: i32, y: i32) -> draw.Pic { draw.Pic { w, h: draw.TALL, dy: y - G } }
 
 /// The same, but `deep` pixels under water: what is below the surface is cut off.
 fn dip(w: i32, y: i32, deep: i32) -> draw.Pic {
     if deep == 0 { return at(w, y) }
-    draw.Pic { w, h: sim.clamp(y + 1, 0, draw.H), dy: y - G + deep }
+    draw.Pic { w, h: sim.clamp(y + 1, 0, draw.TALL), dy: y - G + deep }
 }
 
 fn dipped(w: i32, y: i32, axis: i32, deep: i32) -> draw.Pic {
     if deep == 0 { return facing(w, y, axis) }
-    draw.Pic { w, h: sim.clamp(y + 1, 0, draw.H), dy: y - G + deep, mirror: true, axis }
+    draw.Pic { w, h: sim.clamp(y + 1, 0, draw.TALL), dy: y - G + deep, mirror: true, axis }
 }
 
 /// How deep somebody stands in the pond.
@@ -23,7 +23,7 @@ fn depth(x: i32, y: i32, deep: i32) -> i32 { if town.in_pond(x / 256, y / 256) {
 
 /// Rings around whoever is in the water.
 fn ripples(mut px: [u32], w: i32, x: i32, y: i32, t: i32, wide: i32) {
-    let p = draw.Pic { w, h: draw.H }
+    let p = draw.Pic { w, h: draw.TALL }
     let foam = draw.rgb(0xd8f4f7)
     for k: i32 in [0i32, 1] {
         let r = wide + (t / 3 + k * 7) % 14
@@ -37,7 +37,7 @@ fn ripples(mut px: [u32], w: i32, x: i32, y: i32, t: i32, wide: i32) {
     }
 }
 
-fn facing(w: i32, y: i32, axis: i32) -> draw.Pic { draw.Pic { w, h: draw.H, dy: y - G, mirror: true, axis } }
+fn facing(w: i32, y: i32, axis: i32) -> draw.Pic { draw.Pic { w, h: draw.TALL, dy: y - G, mirror: true, axis } }
 
 fn byte(i: i32) -> i32 { ((scenery.PIX[(i >> 3).to_u64()] >> ((i & 7) * 8).to_u64()) & 255).to_i32() }
 
@@ -81,6 +81,7 @@ fn round_at(x: i32, y: i32, i: i32, j: i32, t: i32) -> i32 {
 }
 
 fn ground(st: [i32], mut px: [u32], w: i32) {
+    let high = town.view_h(st)
     let cx = st[town.CAMX] / 256 - town.ORIGIN_X
     let cy = st[town.CAMY] / 256 - town.ORIGIN_Y
     let t = st[sim.TICK]
@@ -88,7 +89,7 @@ fn ground(st: [i32], mut px: [u32], w: i32) {
     let off: i32 = 0
     let colors: i32 = 0
     let y: i32 = 0
-    while y < draw.H {
+    while y < high {
         let py = y + cy + 1024
         let x: i32 = 0
         while x < w {
@@ -159,11 +160,12 @@ fn other_land(st: [i32], x: i32, y: i32, whose: i32) -> bool {
     if q < 0 { true } else { st[town.LAND + q.to_u64()] != whose }
 }
 
-/// The map that every dog has in its nose: who marked what.
+/// The map that every dog has in its nose: who marked what. The page shows it while
+/// the game rests.
 fn nose_map(st: [i32], mut px: [u32], w: i32) {
-    let p = draw.Pic { w, h: draw.H }
+    let p = draw.Pic { w, h: draw.TALL }
     let left: i32 = 7
-    let top: i32 = 38
+    let top: i32 = 7
     let t = st[sim.TICK]
     for i: i32 in -1i32..town.LAND_W + 1 {
         for j: i32 in -1i32..town.LAND_H + 1 {
@@ -219,7 +221,7 @@ priv fn show_way(mut px: [u32], w: i32, id: i32, x: i32, y: i32, sheer: bool, fl
     let off = scenery.OFF[n]
     let colors = scenery.COLORS[n]
     let y0 = std.num.max(0 - top, 0)
-    let y1 = std.num.min(ih, draw.H - top)
+    let y1 = std.num.min(ih, draw.TALL - top)
     let x0 = std.num.max(0 - left, 0)
     let x1 = std.num.min(iw, w - left)
     let v: i32 = y0
@@ -253,7 +255,7 @@ fn tipping(mut px: [u32], w: i32, id: i32, x: i32, y: i32, angle: i32, right: bo
             let fv = foot_v + (v * c - u * s) / 256
             let sx = px0 + u
             let sy = y + v
-            if fu >= 0 && fu < iw && fv >= 0 && fv < ih && sx >= 0 && sx < w && sy >= 0 && sy < draw.H {
+            if fu >= 0 && fu < iw && fv >= 0 && fv < ih && sx >= 0 && sx < w && sy >= 0 && sy < draw.TALL {
                 let k = byte(scenery.OFF[n] + fv * iw + fu)
                 if k != 0 { px[(sy * w + sx).to_u64()] = draw.rgb(scenery.PAL[(scenery.COLORS[n] + k).to_u64()]) }
             }
@@ -272,7 +274,7 @@ fn houses(st: [i32], mut px: [u32], w: i32) {
             let sx = town.screen_x(st, x * 256, y * 256)
             let sy = town.screen_y(st, x * 256, y * 256)
             let id: i32 = if n == 11 || n == 4 || n == 18 { scenery.HOUSE_C } else if n % 2 == 0 { scenery.HOUSE_A } else { scenery.HOUSE_B }
-            if sx > -90 && sx < w + 90 && sy > -40 && sy < draw.H + 190 { show(mut px, w, id, sx, sy, false) }
+            if sx > -90 && sx < w + 90 && sy > -40 && sy < draw.TALL + 190 { show(mut px, w, id, sx, sy, false) }
         }
     }
 }
@@ -283,7 +285,7 @@ fn duck(st: [i32], mut px: [u32], w: i32, e: u64, x: i32, y: i32) {
     let swims = town.in_pond(st[e + 1], st[e + 2])
     let state = st[e + 3]
     let flip = !town.duck_right(st, e)
-    let p = draw.Pic { w, h: draw.H }
+    let p = draw.Pic { w, h: draw.TALL }
     if swims && state != 1 {
         ripples(mut px, w, x, y - 1, t, 8)
         show_way(mut px, w, scenery.DUCK, x, y + 1 + draw.wave(t * 3) / 200, false, flip)
@@ -316,7 +318,7 @@ fn cone(st: [i32], mut px: [u32], w: i32) {
     let cy = st[town.CAMY] / 256
     let wide = far * 3 / 2
     let y: i32 = std.num.max(oy - far * 3 / 4, 0)
-    while y < std.num.min(oy + far * 3 / 4, draw.H) {
+    while y < std.num.min(oy + far * 3 / 4, draw.TALL) {
         let x: i32 = std.num.max(ox - wide, 0)
         while x < std.num.min(ox + wide, w) {
             // dots that hold still on the ground
@@ -496,7 +498,7 @@ fn keeper(st: [i32], mut px: [u32], w: i32, b: u64, who: i32, x: i32, y: i32, gx
     if deep > 0 { ripples(mut px, w, x, y - 1, t, 9) }
     let up = gy < y - 4 && fright == 0
     if gx < x { draw.person(st, mut px, dipped(w, y + 4, x * 2, deep), x - 6, 0, look, fright, up) } else { draw.person(st, mut px, dip(w, y + 4, deep), x - 6, 0, look, fright, up) }
-    let p = draw.Pic { w, h: draw.H }
+    let p = draw.Pic { w, h: draw.TALL }
     let c = draw.rgb(LANDS[who.to_u64()])
     let hx: i32 = if gx < x { x - 9 } else { x + 9 }
     let nx: i32 = if gx < x { gx + 7 } else { gx - 7 }
@@ -597,7 +599,7 @@ fn peel_at(mut px: [u32], p: draw.Pic, hx: i32, hy: i32, upside: bool) {
 
 /// A paper cup, steaming.
 fn cup(mut px: [u32], w: i32, x: i32, y: i32, t: i32) {
-    let p = draw.Pic { w, h: draw.H }
+    let p = draw.Pic { w, h: draw.TALL }
     draw.rect(mut px, p, x - 3, y - 4, 7, 9, draw.rgb(0x1d2f3a))
     draw.rect(mut px, p, x - 2, y - 3, 5, 7, draw.rgb(0xfff8e6))
     draw.rect(mut px, p, x - 2, y - 1, 5, 3, draw.rgb(0x2f9a86))
@@ -867,7 +869,7 @@ fn owner(st: [i32], mut px: [u32], w: i32, x: i32, y: i32) {
 
 /// The bag that she holds, with its smell and two flies.
 fn bag(mut px: [u32], w: i32, x: i32, y: i32, t: i32, whole: bool) {
-    let p = draw.Pic { w, h: draw.H }
+    let p = draw.Pic { w, h: draw.TALL }
     let sway = draw.wave(t * 6) / 170
     if whole {
         draw.oval(mut px, p, x + sway, y + 5, 4, 5, draw.rgb(0x12502a))
@@ -896,7 +898,7 @@ fn leash(st: [i32], mut px: [u32], w: i32, ox: i32, oy: i32, gx: i32, gy: i32) {
     let y1 = gy - 17
     let long = std.u32.isqrt(((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)).to_u32()).to_i32()
     let sag: i32 = if st[town.LEAN] > 0 { 0 } else { sim.clamp((74 - long) / 3, 2, 20) }
-    let p = draw.Pic { w, h: draw.H }
+    let p = draw.Pic { w, h: draw.TALL }
     let ready = st[town.LEASH] == 2 && st[town.FRAY] > 0
     let reach = 5 + st[town.FRAY] / 12
     let shake: i32 = if st[town.LEAN] == 1 || (ready && st[town.LEAN] > 0) { st[sim.TICK] / 2 % 2 } else { 0 }
@@ -934,13 +936,18 @@ fn her(st: [i32], mut px: [u32], w: i32, x: i32, y: i32, dog_x: i32) {
     }
 }
 
+/// The page keeps its goal at the top and its buttons at the bottom; signs stay between.
+fn rim_top(high: i32) -> i32 { if high > 400 { 96 } else { 56 } }
+
+fn rim_low(high: i32) -> i32 { if high > 400 { high - 150 } else { high - 18 } }
+
 /// A sign at the rim of the picture that points to the owner when she is outside.
 fn pointer(st: [i32], mut px: [u32], w: i32, x: i32, y: i32) {
-    if x > -8 && x < w + 8 && y > 0 && y < draw.H + 40 { return }
-    let p = draw.Pic { w, h: draw.H }
+    let high = town.view_h(st)
+    if x > -8 && x < w + 8 && y > 0 && y < high + 40 { return }
+    let p = draw.Pic { w, h: draw.TALL }
     let sx = sim.clamp(x, 16, w - 16)
-    // the map in the corner stays free
-    let sy = sim.clamp(y, if sx < 104 { 96 } else { 64 }, draw.H - 16)
+    let sy = sim.clamp(y, rim_top(high), rim_low(high))
     let near = sim.abs(st[town.OX] - st[town.X]) / 256 + sim.abs(st[town.OY] - st[town.Y]) / 256 < 260
     let c: u32 = if near && st[sim.TICK] / 10 % 2 == 0 { draw.rgb(0xd8453b) } else { draw.rgb(0xfff8e6) }
     draw.oval(mut px, p, sx, sy, 14, 14, draw.rgb(0x1d2f3a))
@@ -949,6 +956,11 @@ fn pointer(st: [i32], mut px: [u32], w: i32, x: i32, y: i32) {
 }
 
 pub fn frame(st: [i32], mut px: [u32], w: i32) {
+    if st[town.MAP] == 1 {
+        draw.rect(mut px, draw.Pic { w, h: draw.TALL }, 0, 0, w, 64, draw.rgb(0xe6dcc0))
+        nose_map(st, mut px, w)
+        return
+    }
     let t = st[sim.TICK]
     ground(st, mut px, w)
     houses(st, mut px, w)
@@ -986,7 +998,7 @@ pub fn frame(st: [i32], mut px: [u32], w: i32) {
         let kind = st[e]
         let x = town.screen_x(st, st[e + 1] * 256, st[e + 2] * 256)
         let y = town.screen_y(st, st[e + 1] * 256, st[e + 2] * 256)
-        if kind != 0 && x > -60 && x < w + 60 && y > -30 && y < draw.H + 120 {
+        if kind != 0 && x > -60 && x < w + 60 && y > -30 && y < draw.TALL + 120 {
             if st[e + 7] != 0 && kind != town.DUCK && kind != sim.PERSON && kind != sim.PIGEON { puddle(mut px, w, x, y, st[e + 7], if kind == town.FOUNTAIN { 30 } else if kind == town.BED || kind == town.PICNIC { 20 } else { 8 }) }
             if kind == town.BONE_AT {
                 let left = st[e + 5]
@@ -1060,7 +1072,7 @@ pub fn frame(st: [i32], mut px: [u32], w: i32) {
     if st[town.CRASH_T] > 0 || st[town.MATE] != 0 || st[town.WIND] != 0 { couple(st, mut px, w, ox, oy) }
     if st[town.LEASH] == 1 { leash(st, mut px, w, ox, oy, gx, gy) }
     if st[town.LEASH] == 2 { leash(st, mut px, w, town.screen_x(st, st[town.ANX], st[town.ANY]), town.screen_y(st, st[town.ANX], st[town.ANY]), gx, gy) }
-    let p = draw.Pic { w, h: draw.H }
+    let p = draw.Pic { w, h: draw.TALL }
     let tones: [u32; 11] = [0xf7e3bd, 0xffcf3f, 0xffffff, 0xf0719a, 0xd8f4f7, 0x85532b, 0xd9703f, 0x4fa63c, 0xfbf4e6, 0xe8343e, 0xa766f2]
     for b0: u64 in 0..town.BIT_N {
         let b = town.BITS + b0 * town.BIT_W
@@ -1109,14 +1121,14 @@ pub fn frame(st: [i32], mut px: [u32], w: i32) {
         draw.digits(mut px, p, st[sim.POP], gx - 7, y + 1, draw.rgb(0x1d2f3a))
         draw.digits(mut px, p, st[sim.POP], gx - 8, y, draw.rgb(0xffffff))
     }
-    if st[sim.SCENE] == game.TOWN { nose_map(st, mut px, w) }
     pointer(st, mut px, w, ox, oy - 24)
     // and a heart that points to her
     if st[town.HERE] > 0 {
         let py = hy - 16
-        if hx < -8 || hx > w + 8 || py < 0 || py > draw.H + 20 {
+        let high = town.view_h(st)
+        if hx < -8 || hx > w + 8 || py < 0 || py > high + 20 {
             let sx = sim.clamp(hx, 14, w - 14)
-            let sy = sim.clamp(py, if sx < 104 { 94 } else { 62 }, draw.H - 14)
+            let sy = sim.clamp(py, rim_top(high), rim_low(high))
             draw.oval(mut px, p, sx, sy, 11, 11, draw.rgb(0x1d2f3a))
             draw.oval(mut px, p, sx, sy, 9, 9, draw.rgb(0xffe3ef))
             draw.heart(mut px, p, sx, sy, st[town.HERE] == 1 && t / 14 % 2 == 0)

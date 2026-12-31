@@ -14,7 +14,9 @@ pub const GO_ON: u32 = 16
 
 /// Begin a game in the first neighborhood. `view` is the width of the picture.
 pub fn start(mut st: [i32], seed: u32, view: i32) {
+    let high = st[town.VIEW_H]
     sim.reset(mut st, seed)
+    st[town.VIEW_H] = high
     st[town.VIEW_W] = view
     open_town(mut st)
 }
@@ -35,6 +37,7 @@ pub fn step(mut st: [i32], input: u32) -> u32 {
             let ev = town.step(mut st, input)
             if ev & sim.EV_LOVE != 0 {
                 st[sim.SCENE] = LOVE
+                st[sim.Y] = 0
                 st[sim.LOOK] = 0
                 st[SCENE_T] = 0
                 st[sim.ACT] = 0
@@ -95,6 +98,7 @@ pub fn frame(st: [i32], mut px: [u32], w: i32) {
     let t = st[SCENE_T]
     let p = draw.Pic { w, h: draw.H }
     if scene == TOWN || scene == LOVE {
+        let p = draw.Pic { w, h: town.view_h(st) }
         street.frame(st, mut px, w)
         let cx = town.screen_x(st, st[town.X], st[town.Y])
         let cy = town.screen_y(st, st[town.X], st[town.Y]) - 16
@@ -145,10 +149,14 @@ test "every scene paints every pixel" {
         if i % 450 == 0 {
             let w: i32 = if i % 900 == 0 { 260 } else { 440 }
             st[town.VIEW_W] = w
+            let high: i32 = if w == 260 { draw.TALL } else { 300 }
+            st[town.VIEW_H] = high
+            let inside = st[sim.SCENE] == TOWN || st[sim.SCENE] == LOVE
+            let shown = (w * (if inside { high } else { draw.H })).to_u64()
             st[sim.SKIN] = i / 450 % 5
-            let px: Vec<u32> = Vec.filled((w * draw.H).to_u64(), 0)
+            let px: Vec<u32> = Vec.filled((w * draw.TALL).to_u64(), 0)
             frame(st, mut px, w)
-            for c in px { assert c >> 24 == 255 }
+            for c: u64 in 0..shown { assert px[c] >> 24 == 255 }
             looked += 1
         }
         i += 1

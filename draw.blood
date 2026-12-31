@@ -2,7 +2,8 @@
 /// Colors are 0xAABBGGRR, the byte order of a canvas.
 namespace draw
 
-pub const H: i32 = 224
+pub const H: i32 = 224           // rows of the chase and of the ending
+pub const TALL: i32 = 600        // rows of the neighborhood, for a phone held upright
 pub const GROUND: i32 = 182      // first row of the pavement
 const S: i32 = 64            // side of the scratch square for a character
 const INK: u32 = 0xff32_1f1d
