@@ -8,7 +8,8 @@
   {"id": "gobble", "prompt": "the dog lowers its head to the ground in front of it, rear end up, and greedily gobbles food from the floor, head bobbing and shaking, chewing, tail wagging fast"},
   {"id": "pee", "prompt": "the dog lifts one hind leg high to the side to pee on a tree, balancing on three legs, proud relieved face, then puts the leg down"},
   {"id": "dig", "prompt": "the dog digs furiously in the ground in front of it, both front paws scooping wildly one after the other, head down, rear end up, clumps of brown dirt flying backwards between its hind legs, crazed happy face"},
-  {"id": "chew", "prompt": "the dog stands and chews a big mouthful of garbage with bulging cheeks, a yellow banana peel hanging from its mouth, jaw moving up and down, head bobbing, very pleased"}
+  {"id": "chew", "prompt": "the dog stands and chews a big mouthful of garbage with bulging cheeks, a yellow banana peel hanging from its mouth, jaw moving up and down, head bobbing, very pleased"},
+  {"id": "kiss", "prompt": "the dog leans forward with closed eyes and gives a big loving kiss with the snout stretched out, a little lick, blushing, tail wagging fast"}
  ],
  "dog_run": {"views": ["e", "ne", "n", "s", "se"], "prompt": "the dog runs forward in place at full speed, big bounding strides, legs stretching far forward and back, ears and tail flying, happy"},
  "person_moves": [

@@ -26,7 +26,7 @@ h1{font:700 clamp(52px,17vw,104px)/.85 Karantina,Rubik,sans-serif;margin:0;text-
 #go{min-height:60px;background:#d8453b;color:#fff;font:700 32px/1 Karantina,Rubik,sans-serif;padding:8px 34px 6px;border-radius:8px;box-shadow:0 4px 0 #8c1d25}
 #go:active{transform:translateY(3px);box-shadow:0 1px 0 #8c1d25}
 #panel{flex:1;padding:18px max(18px,env(safe-area-inset-right,0px)) calc(14px + env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-left,0px));width:100%;max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
-#gap{display:flex;justify-content:space-between;font-weight:600}
+#gap{white-space:nowrap;display:flex;justify-content:space-between;font-weight:600}
 #bar{height:16px;background:#363d48;border-radius:8px;overflow:hidden}
 #fill{height:100%;width:60%;background:#5aa866;border-radius:8px}
 #fill.near{background:#d8453b}
@@ -92,22 +92,22 @@ li b{color:#ffcf3f;font-weight:600}
 <div id="dirt"><span id="goal"></span><div><span id="mud" style="display:block"></span></div></div>
 <ul id="tasks"></ul>
 <div id="pad" hidden><div id="stick" role="application" aria-label="ג'ויסטיק לתנועה"><div id="knob"></div></div><button id="jump">קפיצה</button><div id="btns"><button id="act">לנבוח</button><button id="pee">פיפי</button><button id="bark" dir="rtl">הב!</button></div></div>
-<div id="intro"><p id="stuck"><b>המשחק לא רץ כאן</b>כנראה פתחתם אותו בתצוגה מקדימה. פתחו את הקובץ או את הקישור בדפדפן, כמו Chrome או Safari.</p><ul id="rules"><li><b>כשאתם חופשיים.</b> סמנו את הפארק ועשו בלאגן, עד שהכלבה תתאהב בכם.</li><li><b>כשאתם קשורים.</b> גם לבעלים מגיע מישהו. שידוכים קורים לפעמים בתאונה.</li><li><b>נתפסתם?</b> לא נורא, חוזרים לרצועה וממשיכים. תגלו לבד איך משתחררים.</li></ul><ul id="report" hidden></ul><div id="dogs" role="group" aria-label="בחירת כלב"></div><button id="go">יאללה</button></div></section>
+<div id="intro"><p id="stuck"><b>המשחק לא רץ כאן</b>כנראה פתחתם אותו בתצוגה מקדימה. פתחו את הקובץ או את הקישור בדפדפן, כמו Chrome או Safari.</p><ul id="rules"><li><b>כשאתם חופשיים.</b> סגרו שטחים בפיפי ועשו בלאגן, עד שהכלבה תתאהב. יש עוד כלבים בפארק!</li><li><b>כשאתם קשורים.</b> גם לבעלים מגיע מישהו. שידוכים קורים לפעמים בתאונה.</li><li><b>נתפסתם?</b> לא נורא, חוזרים לרצועה וממשיכים. תגלו לבד איך משתחררים.</li></ul><ul id="report" hidden></ul><div id="dogs" role="group" aria-label="בחירת כלב"></div><button id="go">יאללה</button></div></section>
 <script>
 {
 // The game is compiled from Blood: game.blood, town.blood, street.blood and scenery.blood (roaming), sim.blood and draw.blood (the chase), art.blood.
 const WASM="@@WASM@@";
-const N=3100,H=224,MAXW=440;
-const S={mode:0,dist:2,y:3,vy:4,speed:5,flip:6,gap:10,combo:11,score:13,caught:21,gap2:36,tricks:22,act:23,dirt:26,ctx:27,bins:31,birds:32,people:33,smash:34,rolls:35,barks:38,scared:39,skin:40,scene:41,digs:43,steals:44,pees:45,loves:46,round:47,alert:653,hidden:657,view:659,tasks:660,scene_t:671,lead:672,leadMax:674,chaos:675,here:676,marks:682,impress:684,wet:670,leash:1840,tension:1841,lean:1842,poops:1845,peed:1846,picked:1847,bend:1848,fray:1851,carry:1852,toss:1853,binned:1854,coffee:1860,towed:1865,spot:1868,hearts:1882,mate:1884,crash:1885,wind:1887,chew:1869,fall:1870,rival:1871,rivals:1879,mode2:649};
+const N=4500,H=224,MAXW=440;
+const S={mode:0,dist:2,y:3,vy:4,speed:5,flip:6,gap:10,combo:11,score:13,caught:21,gap2:36,tricks:22,act:23,dirt:26,ctx:27,bins:31,birds:32,people:33,smash:34,rolls:35,barks:38,scared:39,skin:40,scene:41,digs:43,steals:44,pees:45,loves:46,round:47,alert:653,hidden:657,view:659,tasks:660,scene_t:671,lead:672,leadMax:674,chaos:675,here:676,marks:682,impress:684,wet:670,leash:1840,tension:1841,lean:1842,poops:1845,peed:1846,picked:1847,bend:1848,fray:1851,carry:1852,toss:1853,binned:1854,coffee:1860,towed:1865,spot:1868,hearts:1882,mate:1884,crash:1885,wind:1887,chew:1869,fall:1870,floor:1871,chat:1876,nope:1879,bonus:1890,closed:1891,area:1892,again:1897,pairs:3100,mode2:649};
 const TOWN=1,CHASE=0;
 const ACT=['','לאכול','להתפלש','להתנער','לנבוח','לחפור','לגנוב','לסמן','קקי'];
 const TASK=['לאכול מפח','להבריח יונים','ללכלך אנשים','לשבור דברים','להתפלש בבוץ','לחפור בערוגה','לגנוב פיקניק','להשתין על דברים','עשה פיפי','עשה קקי','הבעלים זרקה','סוד','לב של איש העסקים','לב של התייר'];
 // written by tools/character.py: [number in the game, name]
 const DOGS=[[0,"חום"],[3,"שחור"]];const DEFAULT_DOG=3;
-const SMOOTH=[S.dist,S.y,S.gap2,640,641,645,646,655,656,689,690,1863,1864,1872,1873];
+const SMOOTH=[S.dist,S.y,S.gap2,640,641,645,646,655,656,689,690,1863,1864,3101,3102,3108,3109,3121,3122,3128,3129];
 const $=i=>document.getElementById(i),c=$('c'),g=c.getContext('2d');
 const bytes=Uint8Array.from(atob(WASM),x=>x.charCodeAt(0));
-let hintKey=-1,hintFrom=0,wasCoffee=0,wasRival=0,wasCrash=0,wasPeel=0,caught=0,skin=DEFAULT_DOG,e,sp,pp,rp,prev=SMOOTH.map(()=>0),stick=[0,0],playing=false,over=false,won=false,held=false,pressed=false,actHeld=false,actPressed=false,peeHeld=false,peePressed=false,barkPressed=false,best=0,sound=true,ac,last=0,acc=0;
+let hintKey=-1,hintFrom=0,wasCoffee=0,was={},wasCrash=0,wasPeel=0,caught=0,skin=DEFAULT_DOG,e,sp,pp,rp,prev=SMOOTH.map(()=>0),stick=[0,0],playing=false,over=false,won=false,held=false,pressed=false,actHeld=false,actPressed=false,peeHeld=false,peePressed=false,barkPressed=false,best=0,sound=true,ac,last=0,acc=0;
 try{best=+localStorage.getItem('leash-best')||0;sound=localStorage.getItem('leash-sound')!=='0';const k=localStorage.getItem('leash-dog');if(k!==null&&DOGS.some(d=>d[0]===+k))skin=+k}catch{}
 const st=()=>new Int32Array(e.memory.buffer,sp,N);
 function load(m){e=new WebAssembly.Instance(m).exports;e.__wasm_call_ctors?.();sp=e.blood_alloc(N*4,16)>>>0;pp=e.blood_alloc(MAXW*H*4,16)>>>0;rp=e.blood_alloc(N*4,16)>>>0;fresh();faces()}
@@ -172,7 +172,7 @@ function stage(){const s=st();if(s[S.scene]===scene&&s[S.round]===round)return;c
   if(!playing){round=s[S.round];return}
   if(scene===2)flash('התאהבת!',false,1500);else if(scene===CHASE)flash('תשיג אותה!',false,1200);else if(scene===TOWN&&(was!==TOWN||s[S.round]!==round))flash(s[S.leash]?'יוצאים לטיול':'שכונה '+s[S.round],true);
   if(scene!==was)up();round=s[S.round]}
-function start(){goOn=false;caught=0;fresh();scene=-1;playing=true;over=false;held=pressed=actHeld=actPressed=false;$('card').hidden=$('intro').hidden=true;$('pad').hidden=false;document.body.classList.remove('menu')}
+function start(){goOn=false;caught=0;was={};fresh();scene=-1;playing=true;over=false;held=pressed=actHeld=actPressed=false;$('card').hidden=$('intro').hidden=true;$('pad').hidden=false;document.body.classList.remove('menu')}
 function end(victory){const s=st()[S.score],rec=keep(),pair=st()[S.mate]>0;$('flash').className='';
   over=true;playing=false;$('title').textContent=pair?'שידוך כפול!':'ניצחת';$('sub').textContent='בלאגן: '+s.toLocaleString('he')+(rec?', שיא חדש':', שיא: '+best.toLocaleString('he'));
   const v=st(),rows=[['פחים שחיסלת',S.bins],['יונים שהברחת',S.birds],['דברים ששברת',S.smash],['ערוגות שחפרת',S.digs],['פיקניקים שגנבת',S.steals],['כלבות שהשגת',S.loves]].map(([t,i])=>[t,v[i]]);$('report').innerHTML=[['שידוך לבעלים',pair?'♥':'♡'],['פעמים שנתפסת',caught],...rows].map(([t,n])=>`<li><span>${t}</span><b>${n}</b></li>`).join('');
@@ -187,7 +187,7 @@ function hint(s,ready){const k=(s[S.peed]>0)+2*(s[S.poops]>0)+4*(s[S.picked]>0)+
   if(s[1]-hintFrom<HINT_AFTER)return'איך משתחררים?';return s[S.leash]===2?'השולחן הזה קצת מתנדנד':ready?'מישהי צריכה קפה':!s[S.peed]?'העץ הזה מריח מעניין':!s[S.poops]?'הבטן מקרקרת':s[S.carry]?'איפה יש פה פח?':'משהו נשאר על הדשא'}
 function hud(){const s=st(),town=scene===TOWN||scene===2,walk=town&&s[S.leash]>0,tied=walk&&s[S.leash]===2,ready=walk&&s[S.peed]>0&&s[S.binned]>0&&!s[S.toss],p=walk?s[S.tension]:town?s[S.alert]/10:s[S.gap]/256;stage();
   text('score',playing||over?s[S.score].toLocaleString('he'):'');$('combo').hidden=!playing||s[S.combo]<2;text('combo','×'+s[S.combo]);
-  text('what',walk?'כמה חזק מושכים':town?'החשד של הבעלים':'המרחק מהבעלים');text('best',tied?(s[S.fray]>0?'השולחן בא איתנו!':s[S.lean]?'קריק...':s[S.coffee]===4?'הבעלים מזמינה קפה':'קשורים לשולחן'):s[S.crash]&&town?'רגע... מי זה?':s[S.fall]&&town?'הבעלים נפלה':walk&&Math.abs(s[S.wind])>2?'הרצועה מסתבכת...':walk?(s[S.coffee]===1?'הולכים לקנות קפה':s[S.lean]===2?'הבעלים נגררת':s[S.lean]===1?'אף אחד לא מוותר':s[S.bend]?'הבעלים מרימה':s[S.carry]?'איכסה!':'הולכים ביחד'):town&&s[S.mode2]===3?'היא רודפת!':s[S.wet]&&town?'שוחים':s[S.hidden]&&town?'מתחבאים בשיח':town?s[S.chew]?'ממממ...':s[S.rival]===2?'כלב זר משתין אצלך!':s[S.rivals]?`הטריטוריה: ${s[S.marks]} שלך, ${s[S.rivals]} שלו`:`הטריטוריה: ${s[S.marks]} מתוך ${Math.min(6+s[S.round]*2,20)}`:'שכונה '+s[S.round]);
+  text('what',walk?'כמה חזק מושכים':town?'החשד של הבעלים':'המרחק מהבעלים');text('best',tied?(s[S.fray]>0?'השולחן בא איתנו!':s[S.lean]?'קריק...':s[S.coffee]===4?'הבעלים מזמינה קפה':'קשורים לשולחן'):s[S.crash]&&town?'רגע... מי זה?':s[S.fall]&&town?'הבעלים נפלה':walk&&Math.abs(s[S.wind])>2?'הרצועה מסתבכת...':walk?(s[S.coffee]===1?'הולכים לקנות קפה':s[S.floor]?'גוררים אותה!':s[S.chat]?'הבעלים מפטפטת':s[S.lean]===1?'היא מושכת בחזרה':s[S.bend]?'הבעלים מרימה':s[S.carry]?'איכסה!':'הולכים ביחד'):town&&s[S.mode2]===3?'היא רודפת!':s[S.wet]&&town?'שוחים':s[S.hidden]&&town?'מתחבאים בשיח':town?s[S.chew]?'ממממ...':`השטח: ${s[S.area]}% / ${Math.min(20+s[S.round]*4,44)}%`:'שכונה '+s[S.round]);
   text('goal',walk?hint(s,ready):town?s[S.here]===1?'היא בדרך אליכם':'להרשים אותה: '+s[S.impress]+'%':'הדרך אליה');
   $('fill').style.width=p+'%';$('fill').className=(town?p>25:p<34)?'near':'';$('mud').style.width=(walk?((s[S.peed]>0)+(s[S.poops]>0)+(s[S.binned]>0))*33.4:town?s[S.impress]:100-100*s[S.lead]/(s[S.leadMax]||1))+'%';$('mud').className=town&&s[S.here]!==1?'':'love';
   const k=s[S.act]||s[S.ctx]||4;if($('act').dataset.k!=k+scene*10){$('act').dataset.k=k+scene*10;$('act').textContent=k===4&&town?'?':ACT[k];$('act').setAttribute('aria-label',ACT[k]);$('act').className=(k!==4?'on':'')+(actHeld?' down':'')}
@@ -201,7 +201,9 @@ function tick(t){requestAnimationFrame(tick);let dt=Math.min(t-last,80);last=t;
     const push=stick[0]||stick[1]?(stick[0]+128)<<8|(stick[1]+128)<<16:0;
     const input=playing?(held?1:0)|(pressed?2:0)|(actHeld?4:0)|(actPressed?8:0)|(goOn?16:0)|(barkPressed?32:0)|(peeHeld?64:0)|(peePressed?128:0)|push:over?0:e.leash_bot(sp,N,1)>>>0;pressed=actPressed=peePressed=barkPressed=false;
     prev=SMOOTH.map(i=>st()[i]);const ev=e.leash_step(sp,N,input);if(playing){play(ev);{const q=st(),c=q[S.coffee];if(c!==wasCoffee){if(c===1){tone(523,523,.12,'triangle',.08);tone(659,659,.16,'triangle',.08,.13)}if(c===5)flash('הקפה שלי!',false,1300)}wasCoffee=c;
-      const v=q[S.rival];if(v===1&&wasRival===0)flash('כלב זר בשכונה',false,1300);if(v===3&&wasRival!==3)flash('גירשת אותו!',true,1000);wasRival=v;const cr=q[S.crash],h=Math.max(q[S.hearts],q[S.hearts+1]);if(cr>wasCrash){flash(h>2?'זו אהבה!':h>1?'שוב אתה?!':'אוי, סליחה!',true,1700);[523,659,784,1047].slice(0,h+1).forEach((f,i)=>tone(f,f,.2,'triangle',.1,.5+i*.14))}wasCrash=cr}if(ev&0x8000000)flash('הרצועה נקרעה!',false,1500);else if(ev&128);else if(ev&0x100000)flash('ראתה אותך!',false,900);else if(ev&0x2000000)flash(st()[S.here]===1?'הרשמת אותה!':'היא הריחה משהו',true,1300);else if(ev&0x400000)flash('משימה הושלמה',true,900);
+      const news=(k,text,good)=>{if(q[S[k]]>(was[k]||0))flash(text,good,1400);was[k]=q[S[k]]};
+      news('nope','לא פה!!',false);news('bonus','בונוס! אף אחד לא ראה',true);news('closed','סגרת שטח!',true);news('again','את זה כבר ניסינו...',false);if(q[S.floor]&&!was.floor)flash('הופה!',false,900);was.floor=q[S.floor];
+      const cr=q[S.crash],h=Math.max(q[S.hearts],q[S.hearts+1]);if(cr>wasCrash){flash(h>2?'זו אהבה!':h>1?'שוב אתה?!':'אוי, סליחה!',true,1700);[523,659,784,1047].slice(0,h+1).forEach((f,i)=>tone(f,f,.2,'triangle',.1,.5+i*.14))}wasCrash=cr}if(ev&0x8000000)flash('הרצועה נקרעה!',false,1500);else if(ev&128);else if(ev&0x100000)flash('ראתה אותך!',false,900);else if(ev&0x2000000)flash(st()[S.here]===1?'הרשמת אותה!':'היא הריחה משהו',true,1300);else if(ev&0x400000)flash('משימה הושלמה',true,900);
       if(st()[S.scene]!==3)goOn=false;else if(st()[S.scene_t]===100&&!goOn)end(true);if(ev&128){caught++;flash('נתפסת!',false,1700);keep()}}else if(!over&&st()[S.mode])fresh()}
   // Draw between the last two steps, so 90 and 120 Hz screens move evenly too.
   const w=c.width,k=Math.min(acc*60/1000,1),r=new Int32Array(e.memory.buffer,rp,N);r.set(st());

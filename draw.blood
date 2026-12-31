@@ -493,10 +493,13 @@ pub fn hearts(mut px: [u32], p: Pic, x: i32, y: i32, t: i32) {
     }
 }
 
+/// Three times round before the business.
+fn circling(st: [i32]) -> bool { st[sim.SCENE] == game.TOWN && st[sim.ACT] == sim.POOP && st[sim.ACT_T] > town.SNIFF && st[sim.ACT_T] <= town.CIRCLE }
+
 /// The PixelLab dog while it runs or stands; its mischief is the clumsy dog's own.
 /// Returns its frame, or -1 when it has none for what the dog is doing.
 fn pup_frame(st: [i32]) -> i32 {
-    if st[sim.SKIN] != 3 || st[sim.MODE] == 1 || st[sim.ACT] != 0 || st[sim.STUN] > 0 { return -1 }
+    if st[sim.SKIN] != 3 || st[sim.MODE] == 1 || (st[sim.ACT] != 0 && !circling(st)) || st[sim.STUN] > 0 { return -1 }
     let first = st[sim.LOOK] * pup.PER_VIEW
     if st[sim.STILL] == 1 {
         // seen from the side the clumsy dog wags and pants
@@ -560,7 +563,12 @@ fn move_frame(st: [i32]) -> i32 {
     if d < 0 { return -1 }
     let run = moves.RUN[d.to_u64()]
     if st[sim.MODE] == 1 || st[sim.STUN] > 0 { return run }
-    let act = st[sim.ACT]
+    if st[sim.SCENE] == game.WON && moves.AT[(d * moves.MOVES + moves.KISS).to_u64()] >= 0 {
+        // happily ever after
+        return moves.AT[(d * moves.MOVES + moves.KISS).to_u64()] + 1 + st[sim.TICK] / 9 % 6
+    }
+    if circling(st) && run < 0 { return -1 }
+    let act: i32 = if circling(st) { 0 } else { st[sim.ACT] }
     let at = st[sim.ACT_T]
     let raid = act == sim.EAT && st[sim.SCENE] == game.TOWN
     let munching = st[sim.SCENE] == game.TOWN && st[town.CHEW_T] > 0 && act == 0 && st[sim.STILL] == 1
@@ -572,7 +580,7 @@ fn move_frame(st: [i32]) -> i32 {
         moves.DIG
     } else if feeding(act) {
         if raid && at < town.RAID_CRASH { moves.CLIMB } else if raid && at >= town.RAID_OUT { moves.CHEW } else { moves.GOBBLE }
-    } else if act == sim.SHAKE { moves.SHAKE } else if act == sim.WALLOW { moves.ROLL } else if act == sim.POOP { moves.POOP } else if act == sim.PEE { moves.PEE } else { -1 }
+    } else if act == sim.SHAKE { moves.SHAKE } else if act == sim.WALLOW { moves.ROLL } else if act == sim.POOP { if at <= town.SNIFF { moves.GOBBLE } else { moves.POOP } } else if act == sim.PEE { moves.PEE } else { -1 }
     if trick >= 0 {
         let first = moves.AT[(d * moves.MOVES + trick).to_u64()]
         // not drawn yet: it stands
@@ -584,7 +592,8 @@ fn move_frame(st: [i32]) -> i32 {
         } else if trick == moves.SWIM {
             st[sim.TICK] / (if st[sim.STILL] == 1 { 9 } else { 5 }) % 8
         } else if trick == moves.POOP {
-            if at < 5 { 0 } else if at < 10 { 1 } else if at < 52 { 2 + at / 7 % 5 } else { 7 }
+            let t = at - town.CIRCLE
+            if t < 5 { 0 } else if t < 10 { 1 } else if t < 46 { 2 + t / 7 % 5 } else { 7 }
         } else if trick == moves.DIG {
             // all paws, no plan
             1 + at / 3 % 7
@@ -651,7 +660,7 @@ pub fn dog(st: [i32], mut px: [u32], p: Pic, x: i32) {
     let at = st[sim.ACT_T]
     let caught = st[sim.MODE] == 1
     let flipping = st[sim.FLIP] > 0
-    let settled = (feeding(act) || act == sim.WALLOW || act == sim.PEE || act == sim.POOP) && at > 0
+    let settled = !circling(st) && (feeding(act) || act == sim.WALLOW || act == sim.PEE || act == sim.POOP) && at > 0
     let f: i32 = if caught || act == sim.SHAKE {
         IDLE
     } else if (act == sim.PEE || act == sim.POOP) && settled {
@@ -870,8 +879,9 @@ fn mudspots(mut tmp: [u32], q: Pic) {
     }
 }
 
-/// The dog from elsewhere: the black one in white, with a blue collar.
-pub fn stranger(mut px: [u32], p: Pic, x: i32, f: i32) {
+/// The dogs from elsewhere: the black one in white with a blue collar, or in
+/// chocolate with a purple one.
+pub fn stranger(mut px: [u32], p: Pic, x: i32, f: i32, who: i32) {
     shade(mut px, p, x, GROUND + 9, 22, 2)
     for v: i32 in 0i32..pup.H {
         for u: i32 in 0i32..pup.W {
@@ -881,7 +891,7 @@ pub fn stranger(mut px: [u32], p: Pic, x: i32, f: i32) {
                 let c = pup.PAL[k.to_u64()]
                 let light = ((c >> 16 & 255) + (c >> 8 & 255) + (c & 255)).to_i32() / 3
                 let out: u32 = if k == 11 {
-                    rgb(0x2f7fe0)
+                    if who == 2 { rgb(0x2f7fe0) } else { rgb(0xa04be0) }
                 } else if k == 13 {
                     rgb(0xb98a5a)
                 } else if k > 11 {
@@ -889,7 +899,7 @@ pub fn stranger(mut px: [u32], p: Pic, x: i32, f: i32) {
                 } else {
                     // the darker it was the more it is shadow
                     let g = sim.clamp(176 + light, 0, 250).to_u32()
-                    rgb(g << 16 | (g - 8) << 8 | (g - 24))
+                    if who == 2 { rgb(g << 16 | (g - 8) << 8 | (g - 24)) } else { rgb((g * 13 / 16) << 16 | (g * 8 / 16) << 8 | (g * 5 / 16)) }
                 }
                 put(mut px, p, x - 32 + u, GROUND + 10 - 52 + v, out)
             }
@@ -1177,7 +1187,13 @@ pub fn frame(st: [i32], mut px: [u32], w: i32) {
     }
     if st[sim.LEAD_MAX] > 0 {
         let hx = x + 34 + ahead
-        lady(mut px, p, hx, if won { 0 } else { hop }, st[sim.TICK], won, 0)
+        if won {
+            // nose to nose at last
+            let q = Pic { w: p.w, h: p.h, dy: p.dy, mirror: true, axis: hx * 2 }
+            shade(mut px, p, hx, GROUND + 9, 22, 2)
+            actor(mut px, q, cast.DIVA + 36 + st[sim.TICK] / 9 % 6, 60, hx, GROUND + 10, false)
+            heart(mut px, p, x + 58, GROUND - 58 + wave(st[sim.TICK] * 4) / 90, true)
+        } else { lady(mut px, p, hx, hop, st[sim.TICK], false, 0) }
         if won { hearts(mut px, p, x + 58, GROUND - 36, st[sim.TICK]) } else if st[sim.TICK] / 30 % 3 == 0 { heart(mut px, p, hx, GROUND - 46 - hop, false) }
     }
 
