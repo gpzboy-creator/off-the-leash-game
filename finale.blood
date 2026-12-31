@@ -1,0 +1,208 @@
+/// The ending: two dogs, one dumpster, a string of sausages, a kiss, and a sunset.
+/// Everything follows from the frames since the win.
+namespace finale
+
+const RUMMAGE: i32 = 70      // the picture opens on two behinds and a dumpster
+const TUG: i32 = 250         // one string of sausages, two mouths
+const SNAP: i32 = 400        // it tears
+const KISS: i32 = 432        // and there they are
+const LEAVE: i32 = 680       // off into the sunset
+const REST: i32 = 930        // at the top of the hill
+/// From here on the picture only breathes, and the page may show the result.
+pub const LEN: i32 = 960
+
+fn sky(mut px: [u32], w: i32, dusk: i32) {
+    let shift = (w - film.SKY_W) / 2
+    for y: i32 in 0i32..draw.H {
+        for x: i32 in 0i32..w {
+            let u = sim.clamp(x - shift, 0, film.SKY_W - 1)
+            let i = y * film.SKY_W + u
+            let k = (film.SKY[(i >> 3).to_u64()] >> ((i & 7) * 8).to_u64()) & 255
+            px[(y * w + x).to_u64()] = dim(film.SKY_PAL[k], dusk)
+        }
+    }
+}
+
+/// A color with `by`/256 of its light gone.
+fn dim(c: u32, by: i32) -> u32 {
+    let k = (256 - by).to_u32()
+    draw.rgb(((c >> 16 & 255) * k >> 8) << 16 | ((c >> 8 & 255) * k >> 8) << 8 | (c & 255) * k >> 8)
+}
+
+/// Frame `f` with the point `ax`, `ay` of its canvas at x, y, `size`/256 as big.
+fn show(mut px: [u32], w: i32, f: i32, ax: i32, ay: i32, x: i32, y: i32, size: i32, dark: i32) {
+    let n = f.to_u64()
+    let colors = film.WHO[n] * 16
+    let left = x + (film.X[n] - ax) * size / 256
+    let top = y + (film.Y[n] - ay) * size / 256
+    for v: i32 in 0i32..film.H[n] * size / 256 {
+        for u: i32 in 0i32..film.W[n] * size / 256 {
+            let sx = left + u
+            let sy = top + v
+            if sx >= 0 && sx < w && sy >= 0 && sy < draw.H {
+                let i = (film.OFF[n] + v * 256 / size * film.W[n] + u * 256 / size).to_u32()
+                let k = ((film.PIX[(i >> 4).to_u64()] >> ((i & 15) * 4).to_u64()) & 15).to_i32()
+                if k != 0 { px[(sy * w + sx).to_u64()] = dim(film.PAL[(colors + k).to_u64()], dark) }
+            }
+        }
+    }
+}
+
+/// Garbage or hearts in an arc out of a spot, one after the other for ever.
+fn fountain(mut px: [u32], p: draw.Pic, x: i32, y: i32, t: i32, count: i32) {
+    let tones: [u32; 6] = [0xffd93b, 0xe8343e, 0x3fb7e8, 0xfff8e6, 0x7bd04a, 0xe08a3c]
+    for i: i32 in 0i32..count {
+        let h = (draw.hash(i * 97 + 13) % 1000).to_i32()
+        let age = (t + h) % 46
+        let vx = h % 9 - 4
+        let up = age * (24 + h / 50 % 12) / 7 - age * age / 11
+        draw.rect(mut px, p, x + vx * age / 3, y - up, 2 + h % 3, 2 + h / 7 % 2, draw.rgb(tones[(h % 6).to_u64()]))
+    }
+}
+
+fn sausage(mut px: [u32], p: draw.Pic, x: i32, y: i32) {
+    draw.oval(mut px, p, x, y, 4, 3, draw.rgb(0x6a1c26))
+    draw.oval(mut px, p, x, y, 3, 2, draw.rgb(0xf08078))
+    draw.rect(mut px, p, x - 1, y - 1, 2, 1, draw.rgb(0xffc4ba))
+}
+
+/// Up from below, fast at first.
+fn ease(t: i32, len: i32) -> i32 {
+    let left = len - sim.clamp(t, 0, len)
+    left * left * 256 / (len * len)
+}
+
+pub fn frame(st: [i32], mut px: [u32], w: i32, t: i32) {
+    let p = draw.Pic { w, h: draw.H }
+    let mid = w / 2
+    let black = st[sim.SKIN] != 0
+    let kiss = if black { film.BLACK_KISS } else { film.BROWN_KISS }
+    let tug = if black { film.BLACK_TUG } else { film.BROWN_TUG }
+    let walk = if black { film.BLACK_WALK } else { film.BROWN_WALK }
+    let sit = if black { film.BLACK_SIT } else { film.BROWN_SIT }
+    if t < RUMMAGE {
+        draw.frame(st, mut px, w)
+        if t > RUMMAGE - 22 { draw.iris(mut px, p, w * 17 / 100 + 58, draw.GROUND - 20, (RUMMAGE - t) * 14) }
+        return
+    }
+    if t < KISS {
+        sky(mut px, w, 0)
+        let side: i32 = if t < TUG { 0 } else { 0 - std.num.min(t - TUG, 20) * 5 / 2 }
+        let bx = mid + side
+        draw.shade(mut px, p, bx, 199, 44, 6)
+        let rock: i32 = if t < TUG { draw.wave(t * 23) / 130 } else { 0 }
+        show(mut px, w, film.DUMPSTER, 55, 62, bx + rock, 204, 384, 0)
+        if t < TUG {
+            // heads down, tails up, in time with each other
+            let beat = t / 6 % 8
+            let hop = sim.abs(draw.wave(t * 11)) / 64
+            draw.shade(mut px, p, mid - 2, 204, 44, 4)
+            show(mut px, w, walk + beat, 48, 72, mid - 2, 205 - hop, 350, 0)
+            show(mut px, w, film.TRASH, 55, 62, bx + rock, 204, 384, 0)
+            fountain(mut px, p, mid - 22, 140, t, 9)
+            fountain(mut px, p, mid + 18, 134, t + 20, 9)
+        } else if t < SNAP {
+            // give! no, you give!
+            let pull = draw.wave((t - TUG) * 7) * (6 + (t - TUG) / 14) / 256
+            draw.shade(mut px, p, mid + 34 + pull, 214, 52, 4)
+            show(mut px, w, tug + (t - TUG) / 7 % 8, 64, 72, mid + 34 + pull, 214, 320, 0)
+            if t > TUG + 60 {
+                for k: i32 in 0i32..3 { draw.rect(mut px, p, mid + 22 + k * 9 + draw.wave(t * 30 + k * 80) / 110, 160 - k % 2 * 5, 2, 5, draw.rgb(0xfff8e6)) }
+            }
+        } else {
+            // it tears, and they fly at each other
+            let u = t - SNAP
+            show(mut px, w, tug, 64, 72, mid + 34, 214 - u * (32 - u) / 16, 320, 0)
+            for k: i32 in 0i32..5 { sausage(mut px, p, mid + 34 + (k - 2) * u * 5 / 2, 182 - u * (30 - k * 3) / 9 + u * u / 9) }
+            if u > 24 { for y: i32 in 0i32..draw.H { for x: i32 in 0i32..w { if (x + y * 3) % 8 < u - 24 { px[(y * w + x).to_u64()] = 0xffff_f8e6 } } } }
+        }
+        if t < RUMMAGE + 22 { draw.iris(mut px, p, mid, 160, (t - RUMMAGE) * 14) }
+        return
+    }
+    if t < LEAVE {
+        // very close
+        sky(mut px, w, 0)
+        let u = t - KISS
+        // the light turns behind them
+        for k: i32 in 0i32..14 {
+            let a = k * 256 / 14 + u / 3
+            for r: i32 in 20i32..52 { draw.rect(mut px, p, mid + draw.wave(a + 64) * r / 90, 96 + draw.wave(a) * r / 90, 3, 3, draw.rgb(0xffe08a)) }
+        }
+        let order: [i32; 6] = [0, 1, 2, 3, 2, 1]
+        let down = ease(u, 26) * 150 / 256
+        // both lean in a little, again and again
+        let lean = draw.wave(u * 3) / 128
+        show(mut px, w, kiss + order[(u / 11 % 6).to_u64()], 96, 144, mid + lean, 224 + down, 256, 0)
+        if u > 20 {
+            let grow = std.num.min((u - 20) / 3, 6) + (if u % 40 < 8 { 1 } else { 0 })
+            big_heart(mut px, p, mid + 2, 62, grow)
+            for i: i32 in 0i32..9 {
+                let age = (u + i * 29) % 130
+                let hx = mid - 110 + i * 27 + draw.wave(u * 3 + i * 50) / 24
+                draw.heart(mut px, p, hx, 210 - age * 3 / 2, i % 3 == 0)
+            }
+        }
+        if t > LEAVE - 18 { draw.iris(mut px, p, mid, 120, (LEAVE - t) * 18) }
+        return
+    }
+    // side by side up the path, smaller and darker the nearer they are to the sun
+    let u = std.num.min(t - LEAVE, REST - LEAVE)
+    let far = u * 256 / (REST - LEAVE)
+    let dusk = far * 56 / 256
+    sky(mut px, w, dusk)
+    let y = 216 - far * 66 / 256
+    let size = 330 - far * 110 / 256
+    let x = mid + draw.wave(u * 2) * (256 - far) / 9000
+    draw.shade(mut px, p, x, y - 4, 34 * size / 256, 3)
+    let beat = if t < REST { t / 6 % 8 } else { 0 }
+    let hop: i32 = if t < REST { sim.abs(draw.wave(t * 11)) * size / 26000 } else { 0 }
+    let still = t - REST
+    let f: i32 = if t < REST { walk + beat } else { sit + std.num.min(still / 9, 5) + (if still > 60 { still / 24 % 2 } else { 0 }) }
+    show(mut px, w, f, 48, 72, x, y - hop, size, far * 120 / 256)
+    if t < REST {
+        // a trail of what they could not carry
+        for i: i32 in 0i32..std.num.min(u / 26, 7) {
+            let ty = 218 - i * 7
+            sausage(mut px, p, mid - 8 + i * 13 % 27, ty)
+        }
+    } else {
+        draw.heart(mut px, p, x - 1, y - 58 + draw.wave(t * 4) / 110, true)
+    }
+    // whoever held the leash watches from the grass
+    let oy = 212
+    draw.owner(st, mut px, draw.Pic { w, h: draw.H, dy: oy - draw.GROUND }, mid - 92, lead.STAND + 3, 0)
+    if st[town.MATE] != 0 {
+        draw.person(st, mut px, draw.Pic { w, h: draw.H, dy: oy - draw.GROUND + 4 }, mid - 74, 0, st[st[town.MATE].to_u64() + 4] % sim.FOLK, town.STANDS, true)
+        draw.heart(mut px, p, mid - 80, oy - 78 + draw.wave(t * 5) / 100, false)
+    }
+    if t < LEAVE + 20 { draw.iris(mut px, p, mid, 150, (t - LEAVE) * 16) }
+}
+
+fn big_heart(mut px: [u32], p: draw.Pic, x: i32, y: i32, size: i32) {
+    let rows: [u32; 7] = [0x36, 0x7f, 0x7f, 0x7f, 0x3e, 0x1c, 0x08]
+    for pass: i32 in 0i32..2 {
+        for r: i32 in 0i32..7 {
+            for c: i32 in 0i32..7 {
+                if rows[r.to_u64()] >> c.to_u32() & 1 == 1 {
+                    let e: i32 = if pass == 0 { 2 } else { 0 }
+                    let c2: u32 = if pass == 0 { 0x6a1230 } else if r < 3 && c > 3 { 0xff86b0 } else { 0xf0407f }
+                    draw.rect(mut px, p, x + (c - 4) * size + size / 2 - e, y + (r - 3) * size - e, size + e * 2, size + e * 2, draw.rgb(c2))
+                }
+            }
+        }
+    }
+}
+
+test "the film paints every pixel, for both dogs and at any width" {
+    let st: Vec<i32> = Vec.filled(sim.SIZE, 0)
+    game.start(mut st, 5, 260)
+    for t: i32 in 0i32..1100 {
+        if t % 61 == 0 {
+            let w: i32 = if t % 2 == 0 { 260 } else { 440 }
+            st[sim.SKIN] = if t % 3 == 0 { 0 } else { 3 }
+            let px: Vec<u32> = Vec.filled((w * draw.H).to_u64(), 0)
+            frame(st, mut px, w, t)
+            for c in px { assert c >> 24 == 255 }
+        }
+    }
+}

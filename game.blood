@@ -102,6 +102,10 @@ pub fn frame(st: [i32], mut px: [u32], w: i32) {
         if scene == LOVE && t > 78 { draw.iris(mut px, p, cx, cy, (LOVE_LEN - t - 4) * 14) }
         return
     }
+    if scene == WON {
+        finale.frame(st, mut px, w, t)
+        return
+    }
     draw.frame(st, mut px, w)
     let cx = w * 17 / 100 + 44
     if scene == CHASE && t < 26 && st[sim.MODE] == 0 { draw.iris(mut px, p, cx, draw.GROUND - 14, t * 18) }

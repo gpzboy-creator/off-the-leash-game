@@ -40,6 +40,7 @@ h1{font:700 clamp(52px,17vw,104px)/.85 Karantina,Rubik,sans-serif;margin:0;text-
 #jump{background:#fff8e6;color:#1d2f3a;box-shadow:0 5px 0 #b9ab8a}
 #act{background:#8a96a8;color:#1d2f3a;box-shadow:0 5px 0 #5d6878}
 #act.on{background:#ffcf3f;box-shadow:0 5px 0 #b98a14}
+body.film #pad,body.film #dirt,body.film #bar{visibility:hidden}
 #btns{display:grid;grid-template:1.35fr 1fr/1fr 1fr;gap:10px}
 #btns #act{grid-column:1/3}
 #pad #pee,#pad #bark{font-size:28px;border-radius:12px;background:#8a96a8;color:#1d2f3a;box-shadow:0 4px 0 #5d6878}
@@ -99,7 +100,7 @@ li b{color:#ffcf3f;font-weight:600}
 const WASM="@@WASM@@";
 const N=4500,H=224,MAXW=440;
 const S={mode:0,dist:2,y:3,vy:4,speed:5,flip:6,gap:10,combo:11,score:13,caught:21,gap2:36,tricks:22,act:23,dirt:26,ctx:27,bins:31,birds:32,people:33,smash:34,rolls:35,barks:38,scared:39,skin:40,scene:41,digs:43,steals:44,pees:45,loves:46,round:47,alert:653,hidden:657,view:659,tasks:660,scene_t:671,lead:672,leadMax:674,chaos:675,here:676,marks:682,impress:684,wet:670,leash:1840,tension:1841,lean:1842,poops:1845,peed:1846,picked:1847,bend:1848,fray:1851,carry:1852,toss:1853,binned:1854,coffee:1860,towed:1865,spot:1868,hearts:1882,mate:1884,crash:1885,wind:1887,chew:1869,fall:1870,floor:1871,chat:1876,nope:1879,bonus:1890,closed:1891,area:1892,again:1897,pairs:3100,mode2:649};
-const TOWN=1,CHASE=0;
+const TOWN=1,CHASE=0,FILM=960; // frames of the ending, as finale.LEN
 const ACT=['','לאכול','להתפלש','להתנער','לנבוח','לחפור','לגנוב','לסמן','קקי'];
 const TASK=['לאכול מפח','להבריח יונים','ללכלך אנשים','לשבור דברים','להתפלש בבוץ','לחפור בערוגה','לגנוב פיקניק','להשתין על דברים','עשה פיפי','עשה קקי','הבעלים זרקה','סוד','לב של איש העסקים','לב של התייר'];
 // written by tools/character.py: [number in the game, name]
@@ -163,12 +164,20 @@ function play(ev){
 }
 // The best score, kept at every capture and every win.
 function keep(){const v=st()[S.score],rec=v>best;if(rec){best=v;try{localStorage.setItem('leash-best',v)}catch{}}return rec}
+// Music and noises of the ending, by its frames.
+let heard=-1;
+function score(t){if(!playing){heard=t;return}if(t===heard)return;const from=heard<t?heard:t-1;heard=t;const at=k=>from<k&&t>=k;
+  for(let k=80;k<250;k+=17)if(at(k))tone(180+k%5*40,90,.06,'sawtooth',.05);
+  for(let k=258;k<400;k+=24)if(at(k)){tone(150+(k-258),260+(k-258),.2,'sawtooth',.05)}
+  if(at(400)){tone(1300,160,.16,'sawtooth',.12);tone(300,1100,.25,'triangle',.1,.08)}
+  if(at(434)){tone(700,1500,.12,'triangle',.14);tone(1500,900,.1,'sine',.1,.13);flash('מוּאָה!',true,1500)}
+  const song=[523,659,784,1047,988,784,880,659,698,880,1047,1319,1175,988,1047,1047];song.forEach((f,i)=>{if(at(460+i*30)){tone(f,f,.5,'triangle',.08);if(i%2===0)tone(f/2,f/2,.7,'sine',.07)}})}
 let flashing;
 function flash(text,good,ms=1100){const f=$('flash');f.textContent=text;f.className='on'+(good?' good':'');clearTimeout(flashing);flashing=setTimeout(()=>f.className=f.className.replace('on',''),ms)}
 // Buttons and bars follow the scene.
 let scene=-1,round=0;
 function stage(){const s=st();if(s[S.scene]===scene&&s[S.round]===round)return;const was=scene;scene=s[S.scene];
-  document.body.classList.toggle('town',scene!==CHASE&&scene!==3);won=scene===3&&playing;
+  document.body.classList.toggle('town',scene!==CHASE&&scene!==3);document.body.classList.toggle('film',scene===3);won=scene===3&&playing;
   if(!playing){round=s[S.round];return}
   if(scene===2)flash('התאהבת!',false,1500);else if(scene===CHASE)flash('תשיג אותה!',false,1200);else if(scene===TOWN&&(was!==TOWN||s[S.round]!==round))flash(s[S.leash]?'יוצאים לטיול':'שכונה '+s[S.round],true);
   if(scene!==was)up();round=s[S.round]}
@@ -187,7 +196,7 @@ function hint(s,ready){const k=(s[S.peed]>0)+2*(s[S.poops]>0)+4*(s[S.picked]>0)+
   if(s[1]-hintFrom<HINT_AFTER)return'איך משתחררים?';return s[S.leash]===2?'השולחן הזה קצת מתנדנד':ready?'מישהי צריכה קפה':!s[S.peed]?'העץ הזה מריח מעניין':!s[S.poops]?'הבטן מקרקרת':s[S.carry]?'איפה יש פה פח?':'משהו נשאר על הדשא'}
 function hud(){const s=st(),town=scene===TOWN||scene===2,walk=town&&s[S.leash]>0,tied=walk&&s[S.leash]===2,ready=walk&&s[S.peed]>0&&s[S.binned]>0&&!s[S.toss],p=walk?s[S.tension]:town?s[S.alert]/10:s[S.gap]/256;stage();
   text('score',playing||over?s[S.score].toLocaleString('he'):'');$('combo').hidden=!playing||s[S.combo]<2;text('combo','×'+s[S.combo]);
-  text('what',walk?'כמה חזק מושכים':town?'היא חושדת':'המרחק מהבעלים');text('best',tied?(s[S.fray]>0?'השולחן בא איתנו!':s[S.lean]?'קריק...':s[S.coffee]===4?'הבעלים מזמינה קפה':'קשורים לשולחן'):s[S.crash]&&town?'רגע... מי זה?':s[S.fall]&&town?'הבעלים נפלה':walk&&Math.abs(s[S.wind])>2?'הרצועה מסתבכת...':walk?(s[S.coffee]===1?'הולכים לקנות קפה':s[S.floor]?'גוררים אותה!':s[S.chat]?'הבעלים מפטפטת':s[S.lean]===1?'היא מושכת בחזרה':s[S.bend]?'הבעלים מרימה':s[S.carry]?'איכסה!':'הולכים ביחד'):town&&s[S.mode2]===3?'היא רודפת!':s[S.wet]&&town?'שוחים':s[S.hidden]&&town?'מתחבאים בשיח':town?s[S.chew]?'ממממ...':`השטח: ${s[S.area]}% / ${Math.min(20+s[S.round]*4,44)}%`:'שכונה '+s[S.round]);
+  if(scene===3){text('what','הסוף');text('best','נגיעה מדלגת');score(s[S.scene_t]);return}text('what',walk?'כמה חזק מושכים':town?'היא חושדת':'המרחק מהבעלים');text('best',tied?(s[S.fray]>0?'השולחן בא איתנו!':s[S.lean]?'קריק...':s[S.coffee]===4?'הבעלים מזמינה קפה':'קשורים לשולחן'):s[S.crash]&&town?'רגע... מי זה?':s[S.fall]&&town?'הבעלים נפלה':walk&&Math.abs(s[S.wind])>2?'הרצועה מסתבכת...':walk?(s[S.coffee]===1?'הולכים לקנות קפה':s[S.floor]?'גוררים אותה!':s[S.chat]?'הבעלים מפטפטת':s[S.lean]===1?'היא מושכת בחזרה':s[S.bend]?'הבעלים מרימה':s[S.carry]?'איכסה!':'הולכים ביחד'):town&&s[S.mode2]===3?'היא רודפת!':s[S.wet]&&town?'שוחים':s[S.hidden]&&town?'מתחבאים בשיח':town?s[S.chew]?'ממממ...':`השטח: ${s[S.area]}% / ${Math.min(20+s[S.round]*4,44)}%`:'שכונה '+s[S.round]);
   text('goal',walk?hint(s,ready):town?s[S.here]===1?'היא בדרך אליכם':'להרשים אותה: '+s[S.impress]+'%':'הדרך אליה');
   $('fill').style.width=p+'%';$('fill').className=(town?p>25:p<34)?'near':'';$('mud').style.width=(walk?((s[S.peed]>0)+(s[S.poops]>0)+(s[S.binned]>0))*33.4:town?s[S.impress]:100-100*s[S.lead]/(s[S.leadMax]||1))+'%';$('mud').className=town&&s[S.here]!==1?'':'love';
   const k=s[S.act]||s[S.ctx]||4;if($('act').dataset.k!=k+scene*10){$('act').dataset.k=k+scene*10;$('act').textContent=k===4&&town?'?':ACT[k];$('act').setAttribute('aria-label',ACT[k]);$('act').className=(k!==4?'on':'')+(actHeld?' down':'')}
@@ -204,7 +213,7 @@ function tick(t){requestAnimationFrame(tick);let dt=Math.min(t-last,80);last=t;
       const news=(k,text,good)=>{if(q[S[k]]>(was[k]||0))flash(text,good,1400);was[k]=q[S[k]]};
       news('nope','לא פה!!',false);news('bonus','בונוס! אף אחד לא ראה',true);news('closed','סגרת שטח!',true);news('again','את זה כבר ניסינו...',false);if(q[S.floor]&&!was.floor)flash('הופה!',false,900);was.floor=q[S.floor];
       const cr=q[S.crash],h=Math.max(q[S.hearts],q[S.hearts+1]);if(cr>wasCrash){flash(h>2?'זו אהבה!':h>1?'שוב אתה?!':'אוי, סליחה!',true,1700);[523,659,784,1047].slice(0,h+1).forEach((f,i)=>tone(f,f,.2,'triangle',.1,.5+i*.14))}wasCrash=cr}if(ev&0x8000000)flash('הרצועה נקרעה!',false,1500);else if(ev&128);else if(ev&0x100000)flash('ראתה אותך!',false,900);else if(ev&0x2000000)flash(st()[S.here]===1?'הרשמת אותה!':'היא הריחה משהו',true,1300);else if(ev&0x400000)flash('משימה הושלמה',true,900);
-      if(st()[S.scene]!==3)goOn=false;else if(st()[S.scene_t]===100&&!goOn)end(true);if(ev&128){caught++;flash('נתפסת!',false,1700);keep()}}else if(!over&&st()[S.mode])fresh()}
+      if(st()[S.scene]!==3)goOn=false;else if(st()[S.scene_t]>=FILM&&!goOn)end(true);if(ev&128){caught++;flash('נתפסת!',false,1700);keep()}}else if(!over&&st()[S.mode])fresh()}
   // Draw between the last two steps, so 90 and 120 Hz screens move evenly too.
   const w=c.width,k=Math.min(acc*60/1000,1),r=new Int32Array(e.memory.buffer,rp,N);r.set(st());
   SMOOTH.forEach((i,j)=>{const d=r[i]-prev[j];r[i]=prev[j]+d*k|0});
@@ -219,7 +228,9 @@ function lift(what){if(what==='stick')steer(0,0);else{if(what==='jump')held=fals
 function up(){lift('jump');lift('act');lift('pee');lift('bark');steer(0,0);touch.clear();keys.clear()}
 // x and y from -1 to 1
 function steer(x,y){const l=Math.max(1,Math.hypot(x,y));x/=l;y/=l;stick=[Math.round(x*120),Math.round(y*120)];$('knob').style.transform=`translate(${x*36}px,${y*36}px)`}
-addEventListener('pointerdown',x=>{if(x.target.closest('#sound')){wake();return}if(!playing){if(x.target.closest('#stage,#go'))press('jump');return}
+// The ending plays by itself; a touch skips to its last picture.
+const skip=()=>{const s=st();if(playing&&s[S.scene]===3&&s[S.scene_t]>30&&s[S.scene_t]<FILM){s[S.scene_t]=FILM-1;return true}return false};
+addEventListener('pointerdown',x=>{if(x.target.closest('#sound')){wake();return}if(skip())return;if(!playing){if(x.target.closest('#stage,#go'))press('jump');return}
   const town=document.body.classList.contains('town'),w=x.target.closest('#act')?'act':town&&x.target.closest('#pee')?'pee':town&&x.target.closest('#bark')?'bark':town?'stick':'jump';
   if(w==='stick'){if([...touch.values()].some(t=>t.w==='stick'))return;const r=$('stick').getBoundingClientRect(),on=x.target.closest('#stick');
     // on the picture the stick starts under the finger
@@ -235,7 +246,7 @@ const DIR={ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1],ArrowLeft:[-1,0
 const roam=()=>playing&&document.body.classList.contains('town');
 const key=x=>roam()?(['Space','Enter','KeyX','ShiftLeft','ShiftRight'].includes(x.code)?'act':x.code==='KeyC'||x.code==='KeyP'?'pee':x.code==='KeyB'||x.code==='KeyV'?'bark':DIR[x.code]?'stick':''):['Space','ArrowUp','KeyW','Enter'].includes(x.code)?'jump':['ArrowDown','KeyS','KeyX','ShiftLeft','ShiftRight'].includes(x.code)?'act':'';
 const byKeys=()=>steer(...[...keys].reduce((a,k)=>[a[0]+DIR[k][0],a[1]+DIR[k][1]],[0,0]));
-addEventListener('keydown',x=>{const w=key(x);if(!w||x.target.closest?.('#sound,#dogs')&&(x.code==='Space'||x.code==='Enter'))return;x.preventDefault();if(x.repeat)return;if(w==='stick'){keys.add(x.code);byKeys()}else press(w)});
+addEventListener('keydown',x=>{if((x.code==='Space'||x.code==='Enter')&&skip()){x.preventDefault();return}const w=key(x);if(!w||x.target.closest?.('#sound,#dogs')&&(x.code==='Space'||x.code==='Enter'))return;x.preventDefault();if(x.repeat)return;if(w==='stick'){keys.add(x.code);byKeys()}else press(w)});
 addEventListener('keyup',x=>{if(keys.delete(x.code)){byKeys();return}const w=key(x);if(w&&w!=='stick')lift(w)});addEventListener('contextmenu',x=>x.preventDefault());
 const label=()=>{$('sound').textContent=sound?'צליל פועל':'צליל כבוי';$('sound').setAttribute('aria-pressed',sound)};
 $('sound').onclick=()=>{sound=!sound;label();try{localStorage.setItem('leash-sound',sound?1:0)}catch{}};
