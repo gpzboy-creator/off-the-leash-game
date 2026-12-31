@@ -5,7 +5,7 @@ from PIL import Image
 from scipy import ndimage
 D=os.path.dirname(os.path.abspath(__file__))+'/pixellab/iso/'
 # name, colors, rows from the bottom up to the point that stands on the map
-N=[('house_a',40,31),('house_b',40,31),('house_c',40,36),('tree',24,7),('palm',28,20),('bush',20,11),('bench',16,15),('bin',20,7),('bin_b',20,14),('hydrant',14,6),('pots',24,12),('pots_b',20,12),('table',22,15),('table_b',20,14),('picnic',22,21),('picnic_b',20,21),('bed',20,22),('bed_b',20,22),('mud',12,19),('slide',18,18),('fountain',26,17),('poop',10,3)]
+N=[('house_a',40,31),('house_b',40,31),('house_c',40,36),('tree',24,7),('palm',28,20),('bush',20,11),('bench',16,15),('bin',20,7),('bin_b',20,14),('hydrant',14,6),('pots',24,12),('pots_b',20,12),('table',22,15),('table_b',20,14),('picnic',22,21),('picnic_b',20,21),('bed',20,22),('bed_b',20,22),('mud',12,19),('slide',18,18),('fountain',26,17),('poop',10,3),('duck',12,2)]
 pal=[0]; data=[]; meta=[]
 def put(a,n):
     m=a[...,3]>127; q=Image.fromarray(a[...,:3][m][None]).quantize(n,method=Image.Quantize.MEDIANCUT,kmeans=2); p=np.array(q.getpalette()[:n*3]).reshape(-1,3)
@@ -19,6 +19,7 @@ for i in range(16):
 for n,c,up in N:
     im=Image.open(D+n+'.png').convert('RGBA')
     if n=='poop': im=im.resize((18,18),Image.BOX)
+    if n=='duck': im=im.crop((0,0,32,28)).resize((20,18),Image.BOX)
     a=np.array(im); lab,k=ndimage.label(a[...,3]>127,np.ones((3,3)))
     for j in range(1,k+1):
         if (lab==j).sum()<4: a[lab==j]=0

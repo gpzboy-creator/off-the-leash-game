@@ -139,6 +139,11 @@ fn ground(st: [i32], mut px: [u32], w: i32) {
 
 /// Paint one picture with its foot at (x, y). `sheer` leaves out every other pixel.
 fn show(mut px: [u32], w: i32, id: i32, x: i32, y: i32, sheer: bool) {
+    show_way(mut px, w, id, x, y, sheer, false)
+}
+
+/// The same, and `flip` turns it to look left.
+fn show_way(mut px: [u32], w: i32, id: i32, x: i32, y: i32, sheer: bool, flip: bool) {
     let n = id.to_u64()
     let iw = scenery.W[n]
     let ih = scenery.H[n]
@@ -154,7 +159,7 @@ fn show(mut px: [u32], w: i32, id: i32, x: i32, y: i32, sheer: bool) {
     while v < y1 {
         let u: i32 = x0
         while u < x1 {
-            let k = byte(off + v * iw + u)
+            let k = byte(off + v * iw + (if flip { iw - 1 - u } else { u }))
             if k != 0 && (!sheer || (u + v) % 2 == 0) { px[((top + v) * w + left + u).to_u64()] = draw.rgb(scenery.PAL[(colors + k).to_u64()]) }
             u += 1
         }
@@ -178,20 +183,31 @@ fn houses(st: [i32], mut px: [u32], w: i32) {
     }
 }
 
-fn ducks(st: [i32], mut px: [u32], w: i32) {
-    let t = st[sim.TICK]
-    for d: i32 in [0i32, 1] {
-        let x = town.POND_X * 256 + draw.wave(t / 2 + d * 110) * 44
-        let y = town.POND_Y * 256 + draw.wave(t / 2 + d * 110 + 64) * 30
-        let sx = town.screen_x(st, x, y)
-        let p = draw.Pic { w, h: draw.H, dy: town.screen_y(st, x, y) }
-        draw.shade(mut px, p, sx, 3, 9, 2)
-        draw.oval(mut px, p, sx, 0, 7, 4, draw.rgb(0x1d2f3a))
-        draw.oval(mut px, p, sx, 0, 6, 3, draw.rgb(0xffffff))
-        draw.oval(mut px, p, sx + 6, -5, 4, 4, draw.rgb(0x1d2f3a))
-        draw.oval(mut px, p, sx + 6, -5, 3, 3, draw.rgb(0xffffff))
-        draw.rect(mut px, p, sx + 9, -5, 4, 2, draw.rgb(0xff9a3f))
-        draw.rect(mut px, p, sx + 6, -6, 1, 1, draw.rgb(0x1d2f3a))
+/// A duck: it bobs in the water, waddles on land and flaps when it flees.
+fn duck(st: [i32], mut px: [u32], w: i32, e: u64, x: i32, y: i32) {
+    let t = st[sim.TICK] + st[e + 4] * 3
+    let swims = town.in_pond(st[e + 1], st[e + 2])
+    let state = st[e + 3]
+    let flip = !town.duck_right(st, e)
+    let p = draw.Pic { w, h: draw.H }
+    if swims && state != 1 {
+        ripples(mut px, w, x, y - 1, t, 8)
+        show_way(mut px, w, scenery.DUCK, x, y + 1 + draw.wave(t * 3) / 200, false, flip)
+        return
+    }
+    let up: i32 = if state == 1 { sim.abs(draw.wave(t * 9)) / 24 } else { 0 }
+    draw.shade(mut px, p, x, y, 8, 2)
+    // two orange feet, one after the other
+    let foot: i32 = if state == 2 { 0 } else { t / 4 % 2 }
+    draw.rect(mut px, p, x - 4, y - 2 - up - foot * 2, 3, 3, draw.rgb(0xff9a3f))
+    draw.rect(mut px, p, x + 1, y - 4 - up + foot * 2, 3, 3, draw.rgb(0xff9a3f))
+    show_way(mut px, w, scenery.DUCK, x + (if state == 3 { t / 6 % 2 } else { 0 }), y - 2 - up, false, flip)
+    if state == 1 && t / 3 % 2 == 0 {
+        // wings out
+        draw.oval(mut px, p, x - 8, y - 13 - up, 5, 3, draw.rgb(0x1d2f3a))
+        draw.oval(mut px, p, x - 8, y - 13 - up, 4, 2, draw.rgb(0xffffff))
+        draw.oval(mut px, p, x + 7, y - 13 - up, 5, 3, draw.rgb(0x1d2f3a))
+        draw.oval(mut px, p, x + 7, y - 13 - up, 4, 2, draw.rgb(0xffffff))
     }
 }
 
@@ -242,23 +258,56 @@ fn picture(kind: i32, flag: i32, x: i32) -> i32 {
     }
 }
 
-/// Two big eyes that pop out of the bush, blink, and follow the owner.
+/// Two big innocent eyes that rise out of the bush. They follow the owner, and the
+/// lids come down slowly and softly, with long lashes.
 fn eyes(st: [i32], mut px: [u32], w: i32, x: i32, y: i32) {
     let t = st[sim.TICK]
     let p = at(w, y)
     let ink = draw.rgb(0x1d2f3a)
-    let to: i32 = if st[town.OX] - st[town.OY] > st[town.X] - st[town.Y] { 1 } else { -2 }
-    for e: i32 in [0i32, 12] {
-        let ex = x - 6 + e
-        draw.oval(mut px, p, ex, G - 25, 6, 7, ink)
-        if t % 130 < 8 {
-            draw.oval(mut px, p, ex, G - 25, 5, 6, draw.rgb(0x31383f))
-            draw.rect(mut px, p, ex - 4, G - 24, 9, 1, draw.rgb(0xffc94a))
-        } else {
-            draw.oval(mut px, p, ex, G - 25, 5, 6, draw.rgb(0xffffff))
-            draw.rect(mut px, p, ex + to, G - 27, 3, 5, ink)
-            draw.rect(mut px, p, ex + to, G - 27, 1, 2, draw.rgb(0xffffff))
+    let fur: u32 = if st[sim.SKIN] == 0 { draw.rgb(0xc47a35) } else { draw.rgb(0x46515f) }
+    let to: i32 = if st[town.OX] - st[town.OY] > st[town.X] - st[town.Y] { 1 } else { -1 }
+    // a slow blink, and now and then a second one right after
+    let beat = t % 210
+    let since: i32 = if beat < 34 { beat } else if beat < 62 && t / 210 % 2 == 0 { beat - 28 } else { 34 }
+    let lid: i32 = if since < 14 { since } else if since < 20 { 14 } else { 34 - since }
+    for e: i32 in [0i32, 1] {
+        let side: i32 = if e == 0 { -1 } else { 1 }
+        let ex = x + side * 8
+        let ey = G - 27
+        draw.oval(mut px, p, ex, ey, 8, 8, ink)
+        for v: i32 in -7i32..8 {
+            for u: i32 in -7i32..8 {
+                if u * u + v * v <= 50 {
+                    let c: u32 = if v + 7 < lid {
+                        fur
+                    } else if v + 7 == lid && lid > 0 {
+                        ink
+                    } else {
+                        // a wide dark pupil in a warm iris, with two sparkles
+                        let a = u - to
+                        let b = v - 1
+                        if (a + 2) * (a + 2) + (b + 2) * (b + 2) < 5 || (a == 2 && b == 2) {
+                            0xffff_ffff
+                        } else if a * a + b * b < 18 {
+                            ink
+                        } else if a * a + b * b < 30 {
+                            draw.rgb(0x9a5a2a)
+                        } else {
+                            0xffff_ffff
+                        }
+                    }
+                    draw.rect(mut px, p, ex + u, ey + v, 1, 1, c)
+                }
+            }
         }
+        // lashes on the outer side, moving with the lid
+        let ly = ey - 6 + lid * 3 / 4
+        for k: i32 in 0i32..3 {
+            draw.rect(mut px, p, ex + side * (6 + k), ly - k, 1, 2, ink)
+            draw.rect(mut px, p, ex + side * (3 + k), ly - 3 - k, 1, 2, ink)
+        }
+        // rosy cheeks
+        draw.oval(mut px, p, ex + side * 6, ey + 10, 3, 1, draw.rgb(0xff9db0))
     }
 }
 
@@ -317,6 +366,8 @@ fn upright(st: [i32], mut px: [u32], w: i32, e: u64, x: i32, y: i32) {
     } else if kind == sim.PERSON {
         let left = x - 6
         if st[e + 6] > 0 { draw.person(st, mut px, facing(w, y + 4, x * 2), left, flag, variant, st[e + 5]) } else { draw.person(st, mut px, at(w, y + 4), left, flag, variant, st[e + 5]) }
+    } else if kind == town.DUCK {
+        duck(st, mut px, w, e, x, y)
     } else if kind == sim.PIGEON {
         let up = flag * 2
         if (st[e + 6] < 0) == (flag > 0) { draw.pigeon(st, mut px, facing(w, y, x * 2), x - 5, up, flag, variant) } else { draw.pigeon(st, mut px, at(w, y), x - 5, up, flag, variant) }
@@ -444,7 +495,6 @@ fn pointer(st: [i32], mut px: [u32], w: i32, x: i32, y: i32) {
 pub fn frame(st: [i32], mut px: [u32], w: i32) {
     let t = st[sim.TICK]
     ground(st, mut px, w)
-    ducks(st, mut px, w)
     houses(st, mut px, w)
 
     // sort what is in view by depth; the dog, the owner and the other dog join as

@@ -143,6 +143,7 @@ function play(ev){
   if(ev&0x4000000)for(let i=0;i<6;i++)tone(2400+i%3*900,1100,.035,'triangle',.05,i*.03);
   if(ev&0x8000000){tone(1200,180,.12,'sawtooth',.12);tone(300,900,.25,'triangle',.1,.1)}
   if(ev&0x10000000){tone(260,90,.16,'sine',.16);tone(500,760,.09,'triangle',.07,.2)}
+  if(ev&0x40000000)for(let i=0;i<3;i++)tone(560-i*40,300,.09,'sawtooth',.06,i*.13);
   if(ev&0x20000000){tone(420,640,.09,'triangle',.08);tone(640,860,.09,'triangle',.08,.1)}
   if(ev&0x100000)for(let i=0;i<4;i++)tone(i%2?620:880,i%2?620:880,.13,'square',.08,i*.15);
   if(ev&0x200000)[523,659,784,1047].forEach((f,i)=>tone(f,f,.14,'square',.06,i*.11));
