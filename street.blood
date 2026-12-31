@@ -463,11 +463,21 @@ fn leash(st: [i32], mut px: [u32], w: i32, ox: i32, oy: i32, gx: i32, gy: i32) {
     let long = std.u32.isqrt(((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)).to_u32()).to_i32()
     let sag: i32 = if st[town.LEAN] > 0 { 0 } else { sim.clamp((74 - long) / 3, 2, 20) }
     let p = draw.Pic { w, h: draw.H }
-    let shake: i32 = if st[town.LEAN] == 1 { st[sim.TICK] / 2 % 2 } else { 0 }
+    let ready = st[town.PEED] > 0 && st[town.PICKED] > 0 && st[town.BEND_T] == 0
+    let reach = 5 + st[town.FRAY] / 12
+    let shake: i32 = if st[town.LEAN] == 1 || (ready && st[town.LEAN] > 0) { st[sim.TICK] / 2 % 2 } else { 0 }
     for k: i32 in 0i32..49 {
         let x = x0 + (x1 - x0) * k / 48
         let y = y0 + (y1 - y0) * k / 48 + sag * k * (48 - k) / 576 + (if k > 8 && k < 40 { shake } else { 0 })
-        draw.rect(mut px, p, x, y, 2, 2, draw.rgb(0xe23b34))
+        // about to tear: thin threads in the middle, and it flashes
+        let torn = ready && k > 24 - reach && k < 24 + reach
+        if torn {
+            let split = 1 + st[town.FRAY] / 30
+            draw.rect(mut px, p, x, y - split, 2, 1, draw.rgb(0xffb3a8))
+            if k % 3 != st[sim.TICK] / 4 % 3 { draw.rect(mut px, p, x, y + split, 2, 1, draw.rgb(0xe23b34)) }
+        } else {
+            draw.rect(mut px, p, x, y, 2, 2, if ready && st[sim.TICK] / 8 % 2 == 0 { draw.rgb(0xffd23f) } else { draw.rgb(0xe23b34) })
+        }
     }
 }
 

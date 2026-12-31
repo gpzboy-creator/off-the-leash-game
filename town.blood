@@ -62,6 +62,7 @@ pub const PICKED: u64 = 1847  // poops that she has picked up
 pub const BEND_T: u64 = 1848  // frames left bending down
 pub const LOOSE_T: u64 = 1849 // frames since the walk had all it needed
 pub const STRIDE: u64 = 1850  // 1 while she walks
+pub const FRAY: u64 = 1851    // 0 to 100, how far the leash is torn
 const ROPE: i32 = 56          // px on the map
 const DRAGS: i32 = 45
 const BEND_LEN: i32 = 72
@@ -347,10 +348,12 @@ fn led(mut st: [i32], sx: i32, sy: i32) -> u32 {
         }
     }
 
-    // all done: the leash gives at the next tug, or by itself
+    // all done: the leash starts to fray, and tears once the dog has pulled enough.
+    // It gives by itself only after a long while.
     if st[PEED] > 0 && st[PICKED] > 0 && st[BEND_T] == 0 {
         st[LOOSE_T] = st[LOOSE_T] + 1
-        if st[TENSION] > 25 || st[LOOSE_T] > 150 {
+        if pulling { st[FRAY] = std.num.min(st[FRAY] + 2, 100) }
+        if st[FRAY] >= 100 || st[LOOSE_T] > 1200 {
             snap(mut st)
             ev = ev | sim.EV_SNAP
         }
@@ -359,6 +362,11 @@ fn led(mut st: [i32], sx: i32, sy: i32) -> u32 {
 }
 
 fn snap(mut st: [i32]) {
+    // both ends fly
+    let mx = (st[X] + st[OX]) / 512
+    let my = (st[Y] + st[OY]) / 512
+    burst(mut st, 14, mx, my, 22, 1400, 500, 6)
+    splash_up(mut st, 1, mx, my, 22)
     st[LEASH] = 0
     st[LEAN] = 0
     st[TENSION] = 0
@@ -1454,6 +1462,13 @@ pub fn step(mut st: [i32], input: u32) -> u32 {
 /// the nearest trouble and makes it. `shy` keeps away from the owner.
 pub fn bot(st: [i32], shy: bool) -> u32 {
     if st[sim.ACT] != 0 && st[sim.ACT] != sim.BARK && st[sim.ACT] != sim.SHAKE { return 4 }
+    if st[LEASH] == 1 && st[PEED] > 0 && st[PICKED] > 0 {
+        // straight away from her
+        let away_x = (st[X] - st[OX] - st[Y] + st[OY]) / 256
+        let away_y = (st[X] - st[OX] + st[Y] - st[OY]) / 384
+        let far = std.num.max(dist(away_x, away_y), 1)
+        return (away_x * 120 / far + 128).to_u32() << 8 | (away_y * 120 / far + 128).to_u32() << 16
+    }
     if st[LEASH] == 1 && st[PEED] > 0 { return if st[POOPS] == 0 { 12 } else { 0 } }
     if st[LEASH] == 1 && st[sim.CTX] == sim.PEE { return 12 }
     let smitten = st[HERE] == 1
@@ -1692,6 +1707,22 @@ test "the walk ends with a clean street and a torn leash" {
     }
     assert ev & sim.EV_PLOP != 0 && ev & sim.EV_PICK != 0 && ev & sim.EV_SNAP != 0
     assert st[PEED] == 1 && st[POOPS] == 1 && st[PICKED] == 1
+}
+
+test "the leash tears only when the dog pulls" {
+    let st = fresh(4)
+    clear(mut st)
+    go_for_a_walk(mut st)
+    st[PEED] = 1
+    st[PICKED] = 1
+    for _i: u64 in 0..300 { let _ = step(mut st, 0) }
+    assert st[LEASH] == 1 && st[FRAY] == 0
+    let torn = false
+    for _i: u64 in 0..200 {
+        let input = bot(st, true)
+        if step(mut st, input) & sim.EV_SNAP != 0 { torn = true }
+    }
+    assert torn && st[LEASH] == 0
 }
 
 test "a poop keeps the owner busy" {
