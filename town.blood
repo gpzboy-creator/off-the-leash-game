@@ -66,6 +66,7 @@ const ROPE: i32 = 56          // px on the map
 const DRAGS: i32 = 45
 const BEND_LEN: i32 = 72
 const POOP_LEN: i32 = 60
+pub const HVIEW: u64 = 697    // which of her pictures: 0 side, 1 away, 2 toward us
 pub const PROPS: u64 = 700   // PROP_N slots of kind, x, y, flag, variant, timer, dx, dy
 pub const PROP_W: u64 = 8
 pub const PROP_N: u64 = 96
@@ -660,6 +661,8 @@ fn follow_nose(mut st: [i32]) {
     st[HX] = st[HFX] / 256
     st[HY] = st[HFY] / 256
     st[HWALK] = if gx >= gy { 1 } else { -1 }
+    let down = (gx + gy) * 2 / 3
+    st[HVIEW] = if sim.abs(down) * 2 < sim.abs(gx - gy) { 0 } else if down < 0 { 1 } else { 2 }
 }
 
 /// Take off for a spot on the map, in px.

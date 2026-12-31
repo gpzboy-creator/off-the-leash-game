@@ -130,7 +130,7 @@ test "every scene paints every pixel" {
         if i % 450 == 0 {
             let w: i32 = if i % 900 == 0 { 260 } else { 440 }
             st[town.VIEW_W] = w
-            st[sim.SKIN] = i / 450 % 4
+            st[sim.SKIN] = i / 450 % 5
             let px: Vec<u32> = Vec.filled((w * draw.H).to_u64(), 0)
             frame(st, mut px, w)
             for c in px { assert c >> 24 == 255 }

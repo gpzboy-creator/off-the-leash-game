@@ -258,56 +258,56 @@ fn picture(kind: i32, flag: i32, x: i32) -> i32 {
     }
 }
 
-/// Two big innocent eyes that rise out of the bush. They follow the owner, and the
-/// lids come down slowly and softly, with long lashes.
+/// Two small innocent eyes that peek out of the middle of the bush. They follow the
+/// owner and blink quickly, now and then twice.
 fn eyes(st: [i32], mut px: [u32], w: i32, x: i32, y: i32) {
     let t = st[sim.TICK]
     let p = at(w, y)
     let ink = draw.rgb(0x1d2f3a)
     let fur: u32 = if st[sim.SKIN] == 0 { draw.rgb(0xc47a35) } else { draw.rgb(0x46515f) }
     let to: i32 = if st[town.OX] - st[town.OY] > st[town.X] - st[town.Y] { 1 } else { -1 }
-    // a slow blink, and now and then a second one right after
-    let beat = t % 210
-    let since: i32 = if beat < 34 { beat } else if beat < 62 && t / 210 % 2 == 0 { beat - 28 } else { 34 }
-    let lid: i32 = if since < 14 { since } else if since < 20 { 14 } else { 34 - since }
+    // 8 frames for a blink: down, shut, up
+    let beat = t % 150
+    let since: i32 = if beat < 8 { beat } else if beat >= 14 && beat < 22 && t / 150 % 2 == 0 { beat - 14 } else { 8 }
+    let lid: i32 = match since {
+        0 => 4,
+        1 => 8,
+        2 | 3 | 4 | 5 => 10,
+        6 => 8,
+        7 => 4,
+        _ => 0,
+    }
+    // the dark gap between the leaves that they look out of
+    draw.oval(mut px, p, x, G - 13, 13, 7, draw.rgb(0x0f3d2c))
     for e: i32 in [0i32, 1] {
         let side: i32 = if e == 0 { -1 } else { 1 }
-        let ex = x + side * 8
-        let ey = G - 27
-        draw.oval(mut px, p, ex, ey, 8, 8, ink)
-        for v: i32 in -7i32..8 {
-            for u: i32 in -7i32..8 {
-                if u * u + v * v <= 50 {
-                    let c: u32 = if v + 7 < lid {
+        let ex = x + side * 6
+        let ey = G - 13
+        for v: i32 in -5i32..6 {
+            for u: i32 in -5i32..6 {
+                let r = u * u + v * v
+                if r <= 27 {
+                    let a = u - to
+                    let c: u32 = if r > 19 {
+                        ink
+                    } else if v + 5 < lid {
                         fur
-                    } else if v + 7 == lid && lid > 0 {
+                    } else if (a == -1 || a == 0) && (v == -2 || v == -1) {
+                        0xffff_ffff
+                    } else if a * a + v * v < 9 {
                         ink
                     } else {
-                        // a wide dark pupil in a warm iris, with two sparkles
-                        let a = u - to
-                        let b = v - 1
-                        if (a + 2) * (a + 2) + (b + 2) * (b + 2) < 5 || (a == 2 && b == 2) {
-                            0xffff_ffff
-                        } else if a * a + b * b < 18 {
-                            ink
-                        } else if a * a + b * b < 30 {
-                            draw.rgb(0x9a5a2a)
-                        } else {
-                            0xffff_ffff
-                        }
+                        0xffff_ffff
                     }
                     draw.rect(mut px, p, ex + u, ey + v, 1, 1, c)
                 }
             }
         }
-        // lashes on the outer side, moving with the lid
-        let ly = ey - 6 + lid * 3 / 4
-        for k: i32 in 0i32..3 {
-            draw.rect(mut px, p, ex + side * (6 + k), ly - k, 1, 2, ink)
-            draw.rect(mut px, p, ex + side * (3 + k), ly - 3 - k, 1, 2, ink)
-        }
-        // rosy cheeks
-        draw.oval(mut px, p, ex + side * 6, ey + 10, 3, 1, draw.rgb(0xff9db0))
+        // two short lashes on the outer side
+        let ly = ey - 4 + lid / 2
+        draw.rect(mut px, p, ex + side * 5, ly - 1, 1, 2, ink)
+        draw.rect(mut px, p, ex + side * 6, ly - 2, 1, 1, ink)
+        draw.rect(mut px, p, ex + side * 3, ly - 2, 1, 2, ink)
     }
 }
 
@@ -365,7 +365,7 @@ fn upright(st: [i32], mut px: [u32], w: i32, e: u64, x: i32, y: i32) {
         if inside && st[town.HOP_T] == 0 { eyes(st, mut px, w, x + sway, y) }
     } else if kind == sim.PERSON {
         let left = x - 6
-        if st[e + 6] > 0 { draw.person(st, mut px, facing(w, y + 4, x * 2), left, flag, variant, st[e + 5]) } else { draw.person(st, mut px, at(w, y + 4), left, flag, variant, st[e + 5]) }
+        if st[e + 6] >= 0 { draw.person(st, mut px, at(w, y + 4), left, flag, variant, st[e + 5], false) } else { draw.person(st, mut px, facing(w, y + 4, x * 2), left, flag, variant, st[e + 5], true) }
     } else if kind == town.DUCK {
         duck(st, mut px, w, e, x, y)
     } else if kind == sim.PIGEON {
@@ -472,10 +472,10 @@ fn her(st: [i32], mut px: [u32], w: i32, x: i32, y: i32, dog_x: i32) {
     let hx: i32 = if right { x + gone } else { x - gone }
     // looks at the dog, then turns and runs
     if walk != 0 {
-        if walk > 0 { draw.lady(mut px, dip(w, y, deep), hx, 0, t / 2, false) } else { draw.lady(mut px, dipped(w, y, hx * 2, deep), hx, 0, t / 2, false) }
-    } else if right == (gone > 0) { draw.lady(mut px, dip(w, y, deep), hx, 0, t, gone == 0) } else { draw.lady(mut px, dipped(w, y, hx * 2, deep), hx, 0, t, gone == 0) }
+        if walk > 0 { draw.lady(mut px, dip(w, y, deep), hx, 0, t, false, st[town.HVIEW]) } else { draw.lady(mut px, dipped(w, y, hx * 2, deep), hx, 0, t, false, st[town.HVIEW]) }
+    } else if right == (gone > 0) { draw.lady(mut px, dip(w, y, deep), hx, 0, t, gone == 0, 0) } else { draw.lady(mut px, dipped(w, y, hx * 2, deep), hx, 0, t, gone == 0, 0) }
     if gone == 0 {
-        if love { draw.hearts(mut px, at(w, y), (hx + dog_x) / 2, G - 34, t) } else { draw.heart(mut px, at(w, y), hx, G - 46 + draw.wave(t * 5) / 90, st[town.HERE] == 1) }
+        if love { draw.hearts(mut px, at(w, y), (hx + dog_x) / 2, G - 34, t) } else { draw.heart(mut px, at(w, y), hx, G - 54 + draw.wave(t * 5) / 90, st[town.HERE] == 1) }
     }
 }
 

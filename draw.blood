@@ -439,26 +439,39 @@ fn mutt_pixel(tmp: [u32], x: i32, y: i32) -> u32 {
     0
 }
 
-/// The other dog. `x` is the middle of her body; `y` how high she jumps.
-pub fn lady(mut px: [u32], p: Pic, x: i32, y: i32, t: i32, still: bool) {
-    let own: [i32; 48] = [0i32; 48]
-    own[sim.TICK] = t
-    own[sim.PHASE] = t * 3300 % 65536
-    own[sim.Y] = y * 256
-    own[sim.STILL] = if still { 1 } else { 0 }
-    let tmp: [u32; 4096] = [0u32; 4096]
-    mutt(own, mut tmp, 3)
-    shade(mut px, p, x, GROUND + 9, std.num.max(20 - y / 5, 8), 2)
-    let v: i32 = -33
-    while v < 31 {
-        let u: i32 = -32
-        while u < 32 {
-            let c = mutt_pixel(tmp, 32 + u, 33 + v)
-            if c != 0 { put(mut px, p, x + u, GROUND + 10 - 16 - y + v, c) }
-            u += 1
+/// A color number of a frame in cast.blood, 0 where it is clear.
+fn cel(f: i32, x: i32, y: i32) -> u32 {
+    let n = f.to_u64()
+    let u = x - cast.X[n]
+    let v = y - cast.Y[n]
+    if u < 0 || v < 0 || u >= cast.W[n] || v >= cast.H[n] { return 0 }
+    let i = (cast.OFF[n] + v * cast.W[n] + u).to_u32()
+    ((cast.PIX[(i >> 4).to_u64()] >> ((i & 15) * 4).to_u64()) & 15).to_u32()
+}
+
+/// Paint such a frame with the middle of its foot line at (x, y). `foot` is the row it
+/// stands on; `mud` sprinkles it.
+fn actor(mut px: [u32], p: Pic, f: i32, foot: i32, x: i32, y: i32, mud: bool) {
+    let n = f.to_u64()
+    let colors = cast.WHO[n] * 16
+    for v: i32 in 0i32..cast.H[n] {
+        for u: i32 in 0i32..cast.W[n] {
+            let k = cel(f, cast.X[n] + u, cast.Y[n] + v).to_i32()
+            if k != 0 {
+                let hit = mud && hash((cast.X[n] + u) / 3 * 31 + (cast.Y[n] + v) / 3 * 197) % 100 < 26
+                put(mut px, p, x - 40 + cast.X[n] + u, y - foot + cast.Y[n] + v, if hit { rgb(0x7a4a26) } else { rgb(cast.PAL[(colors + k).to_u64()]) })
+            }
         }
-        v += 1
     }
+}
+
+/// The dog of his dreams. `y` is how high she jumps; when she stands she tosses her
+/// hair now and then.
+pub fn lady(mut px: [u32], p: Pic, x: i32, y: i32, t: i32, still: bool, view: i32) {
+    shade(mut px, p, x, GROUND + 9, std.num.max(22 - y / 5, 8), 2)
+    let beat = t % 170
+    let f: i32 = if !still { view * 9 + 1 + t / 4 % 8 } else if beat < 80 { 27 + beat / 10 } else { 0 }
+    actor(mut px, p, cast.DIVA + f, 60, x, GROUND + 10 - y, false)
 }
 
 pub fn heart(mut px: [u32], p: Pic, x: i32, y: i32, big: bool) {
@@ -503,6 +516,37 @@ fn pup_pixel(f: i32, x: i32, y: i32, dirt: i32, leaves: i32, soak: i32) -> u32 {
     if k >= pup.CLEAN_FROM { c } else { grubby(c, x, y - 8, dirt, leaves, soak) }
 }
 
+/// Which frame shows the detailed dog, or -1 for the others.
+fn hero_frame(st: [i32]) -> i32 {
+    if st[sim.SKIN] != 4 { return -1 }
+    let act = st[sim.ACT]
+    let at = st[sim.ACT_T]
+    if st[sim.MODE] == 1 { return 0 }
+    if st[sim.STUN] > 0 { return 47 }
+    if act != 0 && at > 0 {
+        if act == sim.SHAKE { return 46 + at / 2 % 5 }
+        if act == sim.WALLOW { return 53 + (if at < 5 { 0 } else if at < 10 { 1 } else if at < 50 { 2 + at / 5 % 4 } else if at < 55 { 6 } else { 7 }) }
+        if act == sim.POOP { return 69 + (if at < 5 { 0 } else if at < 10 { 1 } else if at < 52 { 2 + at / 7 % 4 } else { 7 }) }
+        if act == sim.PEE { return 77 + (if at < 5 { 1 } else if at < 40 { 3 + at / 6 % 3 } else { 6 }) }
+        if feeding(act) { return 47 + at / 7 % 2 }
+        if act == sim.BARK { return at / 4 % 2 * 2 }
+    }
+    if st[sim.FLIP] > 0 { return 4 }
+    if st[sim.SCENE] == game.TOWN && st[town.WET] == 1 && st[town.HOP_T] == 0 && st[sim.LOOK] == 0 {
+        return 61 + st[sim.TICK] / (if st[sim.STILL] == 1 { 9 } else { 5 }) % 8
+    }
+    let first = st[sim.LOOK] * 9
+    if st[sim.STILL] == 1 { return first }
+    first + 1 + (if st[sim.SCENE] == game.TOWN { st[sim.GAIT] } else { st[sim.PHASE] }) * 8 / 65536
+}
+
+fn hero_pixel(f: i32, x: i32, y: i32, dirt: i32, leaves: i32, soak: i32) -> u32 {
+    let k = cel(cast.HERO + f, x + 8, y + 8)
+    if k == 0 { return 0 }
+    let c = rgb(cast.PAL[k.to_u64()])
+    if k >= pup.CLEAN_FROM { c } else { grubby(c, x, y - 8, dirt, leaves, soak) }
+}
+
 fn move_pixel(f: i32, x: i32, y: i32, dirt: i32, leaves: i32, soak: i32) -> u32 {
     if x < 0 || x >= pup.W || y < 0 || y >= pup.H { return 0 }
     let i = (f * pup.W * pup.H + y * pup.W + x).to_u32()
@@ -536,7 +580,7 @@ fn stream(st: [i32], mut px: [u32], p: Pic, x: i32, neck: i32) {
 /// Which frame of shaking, rolling or swimming shows the dog now, or -1.
 fn move_frame(st: [i32]) -> i32 {
     let skin = st[sim.SKIN]
-    if skin == 2 || st[sim.MODE] == 1 || st[sim.STUN] > 0 { return -1 }
+    if skin == 2 || skin == 4 || st[sim.MODE] == 1 || st[sim.STUN] > 0 { return -1 }
     let set: i32 = if skin == 0 { 0 } else { 32 }
     let act = st[sim.ACT]
     let at = st[sim.ACT_T]
@@ -610,11 +654,12 @@ pub fn dog(st: [i32], mut px: [u32], p: Pic, x: i32) {
         if st[sim.STILL] == 1 && act == 0 { IDLE } else { st[sim.PHASE] * RUN / 65536 + muzzle(act, at) }
     }
     let mf = move_frame(st)
-    let rolling = settled && act == sim.WALLOW && mf < 0
+    let hf = hero_frame(st)
+    let rolling = settled && act == sim.WALLOW && mf < 0 && hf < 0
     let clumsy = st[sim.SKIN] != 2
     let tmp: [u32; 4096] = [0u32; 4096]
     let pf = pup_frame(st)
-    if clumsy && pf < 0 && mf < 0 { mutt(st, mut tmp, if st[sim.SKIN] == 3 { 1 } else { st[sim.SKIN] }) }
+    if clumsy && pf < 0 && mf < 0 && hf < 0 { mutt(st, mut tmp, if st[sim.SKIN] == 3 { 1 } else { st[sim.SKIN] }) }
 
     let sh = std.num.max(24 - y / 5, 9)
     shade(mut px, p, x + 34, GROUND + 9, sh, 2)
@@ -639,7 +684,7 @@ pub fn dog(st: [i32], mut px: [u32], p: Pic, x: i32) {
         line(mut px, p, x + 22, GROUND - 14, x + 44, foot - neck, 2, rgb(0xe23b34))
     }
     let look = st[sim.LOOK]
-    let turned = pf >= 0 && look != 0
+    let turned = (pf >= 0 || (hf >= 0 && act == 0 && !caught)) && look != 0
     let tied = st[town.LEASH] == 1
     if turned && !tied && (look == 3 || look == 4) { stream(st, mut px, p, x + 34, foot - 21) }
     if !caught && !settled && !flipping && !turned && !tied {
@@ -669,7 +714,10 @@ pub fn dog(st: [i32], mut px: [u32], p: Pic, x: i32) {
             let rv = (vv * c - u * s) / 256
             let fx = 34 + ru
             let fy = 30 + rv
-            if mf >= 0 || pf >= 0 {
+            if hf >= 0 {
+                let c = hero_pixel(hf, 32 + ru, 35 + rv, dirt, leaves, soak)
+                if c != 0 { put(mut px, p, cx + u + sway, cy + v, c) }
+            } else if mf >= 0 || pf >= 0 {
                 let c: u32 = if mf >= 0 { move_pixel(mf, 32 + ru, 35 + rv, dirt, leaves, soak) } else { pup_pixel(pf, 32 + ru, 35 + rv, dirt, leaves, soak) }
                 if c != 0 { put(mut px, p, cx + u + sway, cy + v, c) }
             } else if clumsy {
@@ -796,68 +844,26 @@ fn mudspots(mut tmp: [u32], q: Pic) {
     }
 }
 
-/// A passer-by: bride, businessman, grandmother, neighbor, waiter.
-pub fn person(st: [i32], mut px: [u32], p: Pic, x: i32, flag: i32, variant: i32, fright: i32) {
-    let who = variant % 5
-    let tmp: [u32; 4096] = [0u32; 4096]
-    let q = Pic { w: S, h: S }
-    let hit = flag > 0
-    let scared = fright > 0 || hit
-    let step: i32 = if scared { 0 } else { wave(st[sim.TICK] * 5 + x * 0 + who * 40) * 4 / 256 }
-    let skin: u32 = match who { 1 => rgb(0xc98a60), 3 => rgb(0x9a6242), _ => rgb(0xf0b88c) }
-    let hair: u32 = match who { 0 => rgb(0x7a4a2a), 2 => rgb(0xd9dde0), 3 => rgb(0x2b2024), _ => rgb(0x3a2a28) }
-    let top: u32 = match who { 0 => rgb(0xffffff), 1 => rgb(0xf7f5ef), 2 => rgb(0xf3a9b8), 3 => rgb(0xa9dbe8), _ => rgb(0xfbfbf8) }
-    let low: u32 = match who { 0 => rgb(0xffffff), 1 => rgb(0xe9dfc8), 2 => rgb(0xf3a9b8), 3 => rgb(0xf6d873), _ => rgb(0x2c3440) }
-    // legs or skirt
-    if who == 0 {
-        let y: i32 = 34
-        while y < 57 {
-            rect(mut tmp, q, 30 - (y - 28) / 2, y, y - 26, 1, low)
-            y += 1
-        }
-        rect(mut tmp, q, 31, 38, 1, 18, rgb(0xdfe6ea))
-        rect(mut tmp, q, 25, 44, 1, 12, rgb(0xdfe6ea))
+/// A passer-by with the feet at x + 6, one of four. `flag` counts from when mud hit,
+/// `fright` counts down after a scare, `back` is seen walking away.
+pub fn person(st: [i32], mut px: [u32], p: Pic, x: i32, flag: i32, variant: i32, fright: i32, back: bool) {
+    let who = variant % 5 % 4
+    let base: i32 = match who { 0 => cast.GRANDMA, 1 => cast.BOSS, 2 => cast.TOURIST, _ => cast.JOGGER }
+    let f: i32 = if flag > 0 && flag < 32 {
+        18 + flag / 4
+    } else if flag > 0 {
+        0
+    } else if fright > 0 {
+        18 + sim.clamp((31 - fright) / 4, 0, 7)
     } else {
-        line(mut tmp, q, 28, 38, 27 + step, 54, 4, if who == 2 { skin } else { low })
-        line(mut tmp, q, 32, 38, 33 - step, 54, 4, if who == 2 { skin } else { low })
-        rect(mut tmp, q, 23 + step, 55, 6, 2, INK)
-        rect(mut tmp, q, 29 - step, 55, 6, 2, INK)
-        if who == 2 { rect(mut tmp, q, 24, 34, 13, 11, low) }
+        (if back { 10 } else { 1 }) + (st[sim.TICK] + who * 13) / 7 % 8
     }
-    oval(mut tmp, q, 30, 30, 6, 8, top)
-    if who == 1 { rect(mut tmp, q, 27, 25, 2, 9, rgb(0xd8453b)) }
-    if who == 4 { rect(mut tmp, q, 25, 32, 10, 9, rgb(0xd8453b)) }
-    // arms: thrown up when hit
-    if scared {
-        line(mut tmp, q, 26, 26, 18, 15 + flag / 4 % 2, 3, skin)
-        line(mut tmp, q, 34, 26, 42, 15 + flag / 4 % 2, 3, skin)
-    } else {
-        line(mut tmp, q, 26, 26, 23 - step, 36, 3, skin)
-        line(mut tmp, q, 34, 26, 36 + step, 36, 3, skin)
-        if who == 2 { rect(mut tmp, q, 34 + step, 36, 8, 7, rgb(0x8a4a86)) }
-        if who == 0 {
-            oval(mut tmp, q, 22, 33, 4, 3, rgb(0xe8508a))
-            oval(mut tmp, q, 21, 36, 2, 2, rgb(0x3f8a58))
-        }
-    }
-    oval(mut tmp, q, 30, 15, 6, 7, skin)
-    oval(mut tmp, q, 31, 11, 7, 5, hair)
-    if who == 0 {
-        rect(mut tmp, q, 34, 9, 4, 24, rgb(0xeef4f7))
-        rect(mut tmp, q, 26, 7, 11, 2, rgb(0xffd44f))
-    }
-    if who == 2 { oval(mut tmp, q, 35, 8, 4, 4, hair) }
-    if who == 3 { oval(mut tmp, q, 35, 16, 4, 8, hair) }
-    rect(mut tmp, q, 26, 14, 2, 2, INK)
-    if scared { rect(mut tmp, q, 26, 18, 3, 3, rgb(0x7a2430)) } else { rect(mut tmp, q, 26, 19, 3, 1, INK) }
-    if hit { mudspots(mut tmp, q) }
-    shade(mut px, p, x + 6, GROUND + 5, 10, 1)
-    let hop: i32 = if hit && flag < 20 { (20 - flag) * flag / 14 } else if fright > 10 { (30 - fright) * (fright - 10) / 12 } else { 0 }
-    stamp(tmp, mut px, p, 30, 31, x + 6, GROUND - 21 - hop, 0, 256)
-    if (hit && flag < 90) || fright > 0 {
-        rect(mut px, p, x + 4, GROUND - 68, 5, 12, INK)
-        rect(mut px, p, x + 5, GROUND - 67, 3, 6, rgb(0xffffff))
-        rect(mut px, p, x + 5, GROUND - 60, 3, 3, rgb(0xffffff))
+    shade(mut px, p, x + 6, GROUND + 5, 12, 2)
+    actor(mut px, p, base + f, 69, x + 6, GROUND + 5, flag > 0)
+    if (flag > 0 && flag < 90) || fright > 0 {
+        rect(mut px, p, x + 4, GROUND - 74, 5, 12, INK)
+        rect(mut px, p, x + 5, GROUND - 73, 3, 6, rgb(0xffffff))
+        rect(mut px, p, x + 5, GROUND - 66, 3, 3, rgb(0xffffff))
     }
 }
 
@@ -1075,7 +1081,7 @@ pub fn frame(st: [i32], mut px: [u32], w: i32) {
                 let layer: i32 = if kind == sim.PERSON { 0 } else if using { 2 } else { 1 }
                 if layer == pass {
                     if kind == sim.PERSON {
-                        person(st, mut px, p, sx, st[e + 3], st[e + 4], st[e + 2])
+                        person(st, mut px, p, sx, st[e + 3], st[e + 4], st[e + 2], false)
                     } else if kind == sim.PIGEON {
                         pigeon(st, mut px, p, sx, st[e + 2], st[e + 3], st[e + 4])
                     } else {
@@ -1106,7 +1112,7 @@ pub fn frame(st: [i32], mut px: [u32], w: i32) {
     }
     if st[sim.LEAD_MAX] > 0 {
         let hx = x + 34 + ahead
-        lady(mut px, p, hx, if won { 0 } else { hop }, st[sim.TICK], won)
+        lady(mut px, p, hx, if won { 0 } else { hop }, st[sim.TICK], won, 0)
         if won { hearts(mut px, p, x + 58, GROUND - 36, st[sim.TICK]) } else if st[sim.TICK] / 30 % 3 == 0 { heart(mut px, p, hx, GROUND - 46 - hop, false) }
     }
 
