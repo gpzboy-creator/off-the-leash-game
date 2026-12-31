@@ -258,14 +258,25 @@ fn picture(kind: i32, flag: i32, x: i32) -> i32 {
     }
 }
 
-/// Two small innocent eyes that peek out of the middle of the bush. They follow the
-/// owner and blink quickly, now and then twice.
+/// Two small innocent eyes that peek out of the middle of the bush. The pupils
+/// slide from side to side under half lowered lids, full of suspicion, and the eyes
+/// blink quickly, now and then twice.
 fn eyes(st: [i32], mut px: [u32], w: i32, x: i32, y: i32) {
     let t = st[sim.TICK]
     let p = at(w, y)
     let ink = draw.rgb(0x1d2f3a)
     let fur: u32 = if st[sim.SKIN] == 0 { draw.rgb(0xc47a35) } else { draw.rgb(0x46515f) }
-    let to: i32 = if st[town.OX] - st[town.OY] > st[town.X] - st[town.Y] { 1 } else { -1 }
+    // a long look to one side, a quick slide, a long look to the other
+    let glance = t % 116
+    let to: i32 = if glance < 48 {
+        -2
+    } else if glance < 58 {
+        (glance - 48) * 4 / 9 - 2
+    } else if glance < 106 {
+        2
+    } else {
+        2 - (glance - 106) * 4 / 9
+    }
     // 8 frames for a blink: down, shut, up
     let beat = t % 150
     let since: i32 = if beat < 8 { beat } else if beat >= 14 && beat < 22 && t / 150 % 2 == 0 { beat - 14 } else { 8 }
@@ -275,7 +286,7 @@ fn eyes(st: [i32], mut px: [u32], w: i32, x: i32, y: i32) {
         2 | 3 | 4 | 5 => 10,
         6 => 8,
         7 => 4,
-        _ => 0,
+        _ => 3,
     }
     // the dark gap between the leaves that they look out of
     draw.oval(mut px, p, x, G - 13, 13, 7, draw.rgb(0x0f3d2c))
@@ -292,9 +303,9 @@ fn eyes(st: [i32], mut px: [u32], w: i32, x: i32, y: i32) {
                         ink
                     } else if v + 5 < lid {
                         fur
-                    } else if (a == -1 || a == 0) && (v == -2 || v == -1) {
+                    } else if a == 0 && v == -1 {
                         0xffff_ffff
-                    } else if a * a + v * v < 9 {
+                    } else if a * a + (v - 1) * (v - 1) < 7 {
                         ink
                     } else {
                         0xffff_ffff
