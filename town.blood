@@ -87,7 +87,7 @@ pub const ANCHOR: u64 = 1862   // slot of the table that the dog is tied to
 pub const ANX: u64 = 1863      // FP, where that table is
 pub const ANY: u64 = 1864
 pub const TOWED: u64 = 1865    // things that the table has knocked over
-const DRAGGED: u64 = 1866      // how far it was dragged, px * 16
+pub const DRAGGED: u64 = 1866      // how far it was dragged, px * 16
 pub const TOW_T: u64 = 1867    // frames since it tipped over
 // the button for marking
 pub const SPOT: u64 = 1868     // slot of what could be marked from here, or 0
@@ -104,6 +104,19 @@ const RGOAL: u64 = 1877        // slot
 const RDODGE: u64 = 1878
 pub const RIVALS: u64 = 1879   // how many marks are his
 const HOLES: u64 = 1880        // holes dug on the grass so far
+pub const PEEL: u64 = 1881     // 1 with a banana skin on the head
+// a match for the owner, by accident
+pub const HEARTS: u64 = 1882   // two slots, 0 to 3: the businessman and the tourist
+pub const MATE: u64 = 1884     // slot of the one she fell for, or 0
+pub const CRASH_T: u64 = 1885  // frames left of the two of them on the ground and after
+pub const CRASH_E: u64 = 1886  // slot of the other one
+pub const WIND: u64 = 1887     // eighths of a turn that the leash went around them, with a sign
+const WIND_AT: u64 = 1888      // the eighth where the dog was
+pub const ROPED: u64 = 1889    // frames left of being tied together
+const CRASH_LEN: i32 = 190
+const BOSS: i32 = 1            // places in cast.PEOPLE
+const TOURIST: i32 = 2
+pub const STANDS: i32 = 99     // people: this fright only means standing still
 const FALL_LEN: i32 = 110
 pub const TIPSY: i32 = 100     // people: a fright above this is a fall
 pub const PROPS: u64 = 1900   // PROP_N slots of kind, x, y, flag, variant, timer, dx, dy; the last one
@@ -132,6 +145,7 @@ pub const DUCK: i32 = 19
 pub const ARCH: i32 = 20
 pub const CART: i32 = 21
 pub const HOLE: i32 = 22
+pub const SKIN_OF: i32 = 23   // of a banana; timer: still in the air, variant: thrown to the left or right
 /// Beds: the variant is the flower, + 8 when it lies along x. Timer: a broken pipe sprays.
 pub const FLOWERS: i32 = 5
 
@@ -231,7 +245,7 @@ pub fn enter(mut st: [i32]) {
     for n: u64 in 0..15 { add(mut st, TREE, trees[n * 2], trees[n * 2 + 1], (n * 7 % 14).to_i32()) }
     for n: u64 in 0..9 { add(mut st, BUSH, bushes[n * 2], bushes[n * 2 + 1], n.to_i32()) }
     for n: u64 in 0..5 { add(mut st, sim.BENCH, benches[n * 2], benches[n * 2 + 1], 0) }
-    for n: u64 in 0..5 { add(mut st, sim.TABLE, tables[n * 2], tables[n * 2 + 1], 0) }
+    for n: u64 in 0..5 { add(mut st, sim.TABLE, tables[n * 2], tables[n * 2 + 1], if n == 3 { 1 } else { 0 }) }
 
     // from a list of spots, different every time
     let bins: [i32; 18] = [250, 152, 400, 150, 690, 152, 980, 300, 40, 330, 420, 580, 140, 600, 700, 602, 930, 150]
@@ -443,6 +457,8 @@ fn led(mut st: [i32], sx: i32, sy: i32) -> u32 {
     st[STRIDE] = 0
     if st[FALL_T] > 0 {
         st[FALL_T] = st[FALL_T] - 1
+    } else if st[CRASH_T] > 0 || sim.abs(st[WIND]) > 2 {
+        // looking at somebody, or at a leash that goes round and round
     } else if st[sim.OWNER_T] > 0 {
         st[sim.OWNER_T] = st[sim.OWNER_T] - 1
     } else if st[BEND_T] > 0 {
@@ -507,7 +523,7 @@ fn led(mut st: [i32], sx: i32, sy: i32) -> u32 {
             ev = ev | sim.EV_SNAP
         }
     }
-    ev | trip_over(mut st)
+    ev | trip_over(mut st) | matchmaker(mut st, pulling)
 }
 
 fn find_kind(st: [i32], kind: i32, x: i32, y: i32) -> u64 {
@@ -537,6 +553,7 @@ fn for_coffee(mut st: [i32]) {
     turn(mut st, gx, gy, 24)
     if dist(gx, gy) < 12 {
         st[ANCHOR] = e.to_i32()
+        st[e + 4] = 1
         st[ANX] = st[e + 1] * 256
         st[ANY] = st[e + 2] * 256
         st[COFFEE] = 2
@@ -565,6 +582,7 @@ fn order(mut st: [i32]) {
         st[FALL_T] = st[FALL_T] - 1
         return
     }
+    if st[CRASH_T] > 0 { return }
     if st[sim.OWNER_T] > 0 {
         st[sim.OWNER_T] = st[sim.OWNER_T] - 1
         return
@@ -703,6 +721,7 @@ fn plow(mut st: [i32], a: u64) -> u32 {
 
 /// Somebody goes flying.
 fn tumble(mut st: [i32], e: u64) -> u32 {
+    if dist(st[e + 1] - st[OX] / 256, st[e + 2] - st[OY] / 256) < 46 && accident(mut st, e, 1) { return sim.EV_HIT }
     st[e + 5] = TIPSY + 100
     if st[e + 4] < sim.FOLK { st[e + 4] = st[e + 4] + sim.FOLK }
     st[sim.N_SCARED] = st[sim.N_SCARED] + 1
@@ -715,29 +734,223 @@ fn tumble(mut st: [i32], e: u64) -> u32 {
     sim.EV_HIT
 }
 
+/// Two people on the ground, nose to nose. The first time it is an accident, the
+/// second a coincidence, the third is love, and love lets go of a leash.
+fn accident(mut st: [i32], e: u64, hearts: i32) -> bool {
+    let who = st[e + 4] % sim.FOLK % 4
+    if st[e] != sim.PERSON || st[MATE] != 0 || st[CRASH_T] > 0 || (who != BOSS && who != TOURIST) { return false }
+    let h = HEARTS + (who - BOSS).to_u64()
+    st[h] = std.num.min(st[h] + hearts, 3)
+    st[CRASH_T] = CRASH_LEN
+    st[CRASH_E] = e.to_i32()
+    st[FALL_T] = FALL_LEN
+    st[sim.OWNER_T] = 0
+    st[BEND_T] = 0
+    st[STRIDE] = 0
+    st[LEAN] = 0
+    st[WIND] = 0
+    // she from the left, he from the right
+    st[ODX] = 181
+    st[ODY] = -181
+    st[e + 1] = st[OX] / 256 + 20
+    st[e + 2] = st[OY] / 256 - 20
+    st[e + 3] = 0
+    st[e + 5] = TIPSY + 100
+    st[e + 6] = -1
+    let x = st[OX] / 256 + 10
+    let y = st[OY] / 256 - 10
+    burst(mut st, 9, x, y, 12, 800, 360, 3)
+    burst(mut st, 6, x, y, 12, 800, 360, 2)
+    trouble(mut st)
+    mess(mut st, 4)
+    sim.points(mut st, 100 * st[h])
+    true
+}
+
+/// The frames after an accident, and the walks of a couple.
+fn romance(mut st: [i32]) -> u32 {
+    if st[ROPED] > 0 { st[ROPED] = st[ROPED] - 1 }
+    if st[CRASH_T] > 0 {
+        st[CRASH_T] = st[CRASH_T] - 1
+        let e = st[CRASH_E].to_u64()
+        let t = st[CRASH_T]
+        if t < CRASH_LEN - FALL_LEN {
+            // up again, a little closer than before
+            st[e + 1] = st[OX] / 256 + 12
+            st[e + 2] = st[OY] / 256 - 12
+            st[e + 5] = STANDS
+        }
+        let who = st[e + 4] % sim.FOLK % 4
+        if t > 0 || st[HEARTS + (who - BOSS).to_u64()] < 3 { return 0 }
+        // love
+        st[MATE] = e.to_i32()
+        for n: u64 in 0..PROP_N {
+            // there is only one of him from now on
+            let q = PROPS + n * PROP_W
+            if q != e && st[q] == sim.PERSON && st[q + 4] % sim.FOLK % 4 == who { st[q] = 0 }
+        }
+        mess(mut st, 15)
+        sim.points(mut st, 500)
+        if st[LEASH] != 0 {
+            snap(mut st)
+            return sim.EV_SNAP
+        }
+        return 0
+    }
+    if st[MATE] == 0 { return 0 }
+    // at her side, wherever she goes
+    let e = st[MATE].to_u64()
+    if st[e + 3] != 0 { st[e + 3] = 0 }
+    if st[e + 5] > TIPSY { return 0 }
+    let gx = st[OX] / 256 + 12 - st[e + 1]
+    let gy = st[OY] / 256 - 12 - st[e + 2]
+    let far = dist(gx, gy)
+    if far > 3 {
+        let step_by = std.num.min(far, if far > 40 { 3 } else { 2 })
+        st[e + 1] = st[e + 1] + gx * step_by / far
+        st[e + 2] = st[e + 2] + gy * step_by / far
+        st[e + 6] = if gx >= gy { 1 } else { -1 }
+        st[e + 5] = 0
+    } else {
+        st[e + 5] = STANDS
+    }
+    0
+}
+
+/// On the walk, a man she might like is in the neighborhood of her.
+pub fn fancied(st: [i32], e: u64) -> bool {
+    let who = st[e + 4] % sim.FOLK % 4
+    st[LEASH] == 1 && st[MATE] == 0 && st[CRASH_T] == 0 && (who == BOSS || who == TOURIST) && dist(st[e + 1] - st[OX] / 256, st[e + 2] - st[OY] / 256) < 190
+}
+
+/// Which eighth of a circle a direction is in.
+fn eighth(dx: i32, dy: i32) -> i32 {
+    let steep = sim.abs(dy) > sim.abs(dx)
+    if dy >= 0 {
+        if dx >= 0 { if steep { 1 } else { 0 } } else { if steep { 2 } else { 3 } }
+    } else if dx < 0 {
+        if steep { 5 } else { 4 }
+    } else if steep { 6 } else { 7 }
+}
+
+/// What a leash with a dog on its end does to people: a taut one trips whoever walks
+/// through it, a dragged owner runs into them, and once around the two of them ties
+/// them together.
+fn matchmaker(mut st: [i32], pulling: bool) -> u32 {
+    if st[CRASH_T] > 0 || st[FALL_T] > 0 { return 0 }
+    let ox = st[OX] / 256
+    let oy = st[OY] / 256
+    let ex = st[X] / 256 - ox
+    let ey = st[Y] / 256 - oy
+    let long = std.num.max(dist(ex, ey), 1)
+    let taut = long > ROPE * 3 / 4
+    let near: u64 = 0
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        if st[e] == sim.PERSON && (st[e + 5] == 0 || st[e + 5] == STANDS - 1) && st[e + 3] == 0 {
+            let px = st[e + 1] - ox
+            let py = st[e + 2] - oy
+            let d = dist(px, py)
+            let who = st[e + 4] % sim.FOLK % 4
+            if d < 46 && (who == BOSS || who == TOURIST) && st[MATE] == 0 { near = e }
+            // how far along the leash, and how far from it; whoever stands right next to
+            // her gets wrapped instead
+            let along = (px * ex + py * ey) / long
+            let off = sim.abs(px * ey - py * ex) / long
+            if taut && along > 27 && along < long - 8 && off < 6 && (pulling || dist(st[VX], st[VY]) > 60 || st[STRIDE] == 1) {
+                // pulled toward her
+                st[e + 1] = ox + px / 2
+                st[e + 2] = oy + py / 2
+                return tumble(mut st, e)
+            }
+            if st[LEAN] == 2 && d < 15 {
+                st[FALL_T] = FALL_LEN
+                return tumble(mut st, e)
+            }
+        }
+    }
+    let at = eighth(ex, ey)
+    let turned = (at - st[WIND_AT] + 12) % 8 - 4
+    st[WIND_AT] = at
+    if near == 0 {
+        st[WIND] = 0
+        return 0
+    }
+    if turned == 1 || turned == -1 { st[WIND] = st[WIND] + turned }
+    // it slips down again when the dog stops
+    if st[WIND] != 0 && st[sim.TICK] % 75 == 0 { st[WIND] = st[WIND] - st[WIND] / sim.abs(st[WIND]) }
+    if sim.abs(st[WIND]) > 2 {
+        // every loop pulls him closer
+        st[near + 5] = STANDS
+        st[near + 6] = -1
+        let ax = ox + 12 - st[near + 1]
+        let ay = oy - 12 - st[near + 2]
+        st[near + 1] = st[near + 1] + sim.clamp(ax, -1, 1)
+        st[near + 2] = st[near + 2] + sim.clamp(ay, -1, 1)
+        st[ODX] = 181
+        st[ODY] = -181
+    }
+    if sim.abs(st[WIND]) < 9 { return 0 }
+    st[ROPED] = CRASH_LEN
+    if accident(mut st, near, 2) { sim.EV_HIT | sim.EV_BOUNCE } else { 0 }
+}
+
+/// Caught is not the end: back on the leash, and the walk starts again. She keeps
+/// what she felt, the other dog forgets a little.
+pub fn on_the_leash_again(mut st: [i32]) {
+    for t: u64 in [sim.MODE, sim.Y, sim.VY, sim.FLIP, sim.STUN, sim.SAFE, sim.SQUASH, sim.ACT, sim.ACT_T, sim.OWNER_T, sim.WANT, sim.CAUGHT_T, sim.POP_T, sim.LOOK] { st[t] = 0 }
+    for t: u64 in [TENSION, LEAN, STOP, POOPS, PEED, PICKED, BEND_T, LOOSE_T, STRIDE, FRAY, CARRY, TOSS_T, BINNED, COFFEE, COFFEE_T, ANCHOR, TOWED, DRAGGED, TOW_T, FALL_T, RMODE, RT, WIND, ALERT, OMODE, VX, VY, HIDDEN, HOP_T, PUSH, LOST] { st[t] = 0 }
+    st[LEASH] = 1
+    st[BELLY] = 1
+    st[sim.STILL] = 1
+    st[sim.COMBO] = 1
+    st[CHAOS] = std.num.min(st[CHAOS], 100) * 6 / 10
+    st[HERE] = 0
+    for n: u64 in 0..PROP_N {
+        // somebody has tidied up
+        let e = PROPS + n * PROP_W
+        if st[e] == sim.TABLE || st[e] == sim.BIN || st[e] == sim.POTS { st[e + 3] = 0 }
+        if st[e] == POO { st[e] = 0 }
+    }
+}
+
 /// People and the owner do not look where they walk.
 fn trip_over(mut st: [i32]) -> u32 {
     let ev: u32 = 0
     for n: u64 in 0..PROP_N {
         let h = PROPS + n * PROP_W
-        if st[h] == HOLE && st[h + 3] == 0 {
+        if st[h] == SKIN_OF && st[h + 5] > 0 { st[h + 5] = st[h + 5] - 1 }
+        if (st[h] == HOLE || (st[h] == SKIN_OF && st[h + 5] == 0)) && st[h + 3] == 0 {
+            let slippery = st[h] == SKIN_OF
             let x = st[h + 1]
             let y = st[h + 2]
             if st[FALL_T] == 0 && (st[STRIDE] == 1 || st[LEAN] == 2) && dist(st[OX] / 256 - x, st[OY] / 256 - y) < 11 {
                 st[FALL_T] = FALL_LEN
                 st[STRIDE] = 0
                 st[h + 3] = 1
-                st[OMUD] = std.num.min(st[OMUD] + 40, 100)
-                burst(mut st, 7, x, y, 8, 700, 300, 5)
+                if slippery { st[h] = 0 } else { st[OMUD] = std.num.min(st[OMUD] + 40, 100) }
+                burst(mut st, 7, x, y, 8, 700, 300, if slippery { 1 } else { 5 })
                 trouble(mut st)
                 mess(mut st, 6)
                 sim.points(mut st, 80)
                 ev = ev | sim.EV_HIT
+                // onto whoever stands there
+                for m: u64 in 0..PROP_N {
+                    let e = PROPS + m * PROP_W
+                    if st[e] == sim.PERSON && st[CRASH_T] == 0 && dist(st[e + 1] - x, st[e + 2] - y) < 34 { let _ = accident(mut st, e, 1) }
+                }
+            }
+            if slippery && st[RMODE] == 1 && dist(st[RX] / 256 - x, st[RY] / 256 - y) < 12 {
+                st[h] = 0
+                st[RMODE] = 3
+                st[RT] = 200
+                sim.points(mut st, 80)
+                ev = ev | sim.EV_BOUNCE
             }
             for m: u64 in 0..PROP_N {
                 let e = PROPS + m * PROP_W
-                if st[e] == sim.PERSON && st[e + 3] == 0 && st[e + 5] == 0 && sim.abs(st[e + 1] - x) < 5 && sim.abs(st[e + 2] - y) < 16 {
-                    st[h + 3] = 1
+                if st[e] == sim.PERSON && st[e + 3] == 0 && st[e + 5] == 0 && st[h] != 0 && sim.abs(st[e + 1] - x) < 5 && sim.abs(st[e + 2] - y) < 16 {
+                    if slippery { st[h] = 0 } else { st[h + 3] = 1 }
                     ev = ev | tumble(mut st, e)
                 }
             }
@@ -978,6 +1191,8 @@ fn context(mut st: [i32]) {
         what = sim.BARK
         target = 0
     }
+    // something on the head
+    if what == sim.BARK && st[PEEL] == 1 && st[HIDDEN] == 0 && st[HOP_T] == 0 && st[WET] == 0 { what = sim.SHAKE }
     // on soft ground a dog can always dig
     if what == sim.BARK && st[HIDDEN] == 0 && st[HOP_T] == 0 && st[WET] == 0 && soft(x, y) { what = sim.DIG }
     st[sim.CTX] = what
@@ -1062,18 +1277,18 @@ fn fly_off(mut st: [i32], e: u64) {
     st[e + 6] = if (st[e + 1] - st[e + 2]) * 256 >= st[X] - st[Y] { 1 } else { -1 }
 }
 
-/// More chaos: half of what impresses her.
+/// More chaos: a third of what impresses her, the marks are the rest.
 fn mess(mut st: [i32], by: i32) {
     st[CHAOS] = std.num.min(st[CHAOS] + by, 999)
 }
 
 /// How many marked trees she wants to smell.
-pub fn trees_wanted(st: [i32]) -> i32 { std.num.min(4 + st[sim.ROUND], 12) }
+pub fn trees_wanted(st: [i32]) -> i32 { std.num.min(6 + st[sim.ROUND] * 2, 20) }
 
 /// The first mark makes her curious. With enough marks and chaos she is impressed.
 fn turn_up(mut st: [i32]) -> u32 {
     let wanted = trees_wanted(st)
-    st[IMPRESS] = std.num.min(st[CHAOS], 100) / 2 + std.num.min(st[MARKS] * 50 / wanted, 50)
+    st[IMPRESS] = std.num.min(st[CHAOS], 100) * 3 / 10 + std.num.min(st[MARKS] * 70 / wanted, 70)
     if st[HERE] == 2 && st[IMPRESS] >= 100 {
         st[HERE] = 1
         return sim.EV_SHOWS
@@ -1272,6 +1487,21 @@ fn mischief(mut st: [i32], held: bool) -> u32 {
             if st[LEAVES] > greens { st[LEAVES] = std.num.max(st[LEAVES] - 5, greens) }
             if st[SOAK] > 22 { st[SOAK] = std.num.max(st[SOAK] - 4, 22) }
         }
+        if t == 12 && st[PEEL] == 1 {
+            // off it flies
+            st[PEEL] = 0
+            let px = sim.clamp(x + 20 * st[FACE], 40, WW - 40)
+            let py = sim.clamp(y - 20 * st[FACE], TOP + 8, BOTTOM - 8)
+            for n: u64 in 0..PROP_N {
+                // one at a time is dangerous enough
+                let e = PROPS + n * PROP_W
+                if st[e] == SKIN_OF { st[e] = 0 }
+            }
+            add(mut st, SKIN_OF, px, py, st[FACE])
+            let q = find_kind(st, SKIN_OF, px, py)
+            if q != 0 { st[q + 5] = 30 }
+            ev = ev | sim.EV_PLOP
+        }
         if t == 12 && st[SHAKE_WET] > 30 { ev = ev | shower(mut st) }
         if t == 12 && st[SHAKE_MUD] >= 45 { ev = ev | splatter(mut st) }
         if st[sim.DIRT] > mud { st[sim.DIRT] = std.num.max(st[sim.DIRT] - 4, mud) }
@@ -1422,7 +1652,10 @@ fn mischief(mut st: [i32], held: bool) -> u32 {
         st[who] = st[who] + 1
         if act == sim.PEE { st[e + 7] = 1 } else { st[e + 3] = 1 }
         st[sim.ACT] = 0
-        if act == sim.EAT { st[CHEW_T] = 260 }
+        if act == sim.EAT {
+            st[CHEW_T] = 260
+            st[PEEL] = 1
+        }
         if act == sim.DIG { ev = ev | uproot(mut st, e) }
         if act == sim.PEE && st[e] == sim.PERSON {
             // on a leg, of all things
@@ -1775,7 +2008,7 @@ fn bump(mut st: [i32], v: i32) -> u32 {
 }
 
 /// How far she sees, in pixels.
-pub fn sight(st: [i32]) -> i32 { std.num.min(92 + st[sim.ROUND] * 12, 170) }
+pub fn sight(st: [i32]) -> i32 { std.num.min(92 + st[sim.ROUND] * 12, 170) * (if st[MATE] != 0 { 6 } else { 10 }) / 10 }
 
 /// Is a spot inside her field of view? About 40 degrees to each side.
 pub fn seen(st: [i32], x: i32, y: i32) -> bool {
@@ -1843,6 +2076,11 @@ fn search(mut st: [i32]) -> u32 {
         st[FALL_T] = st[FALL_T] - 1
         st[LOST] = st[LOST] + 1
         st[ALERT] = std.num.max(st[ALERT] - 3, 0)
+        return 0
+    }
+    if st[CRASH_T] > 0 {
+        st[ALERT] = 0
+        st[OMODE] = 0
         return 0
     }
     if st[sim.OWNER_T] > 0 {
@@ -1940,7 +2178,7 @@ fn search(mut st: [i32]) -> u32 {
         return ev
     }
     let pace: i32 = 170 + std.num.min(st[sim.ROUND], 8) * 14 + if st[OMODE] == 1 { 110 } else { 0 }
-    let hunt: i32 = if st[OMODE] == 3 { std.num.min(360 + st[sim.ROUND] * 18, 470) } else { pace }
+    let hunt: i32 = if st[OMODE] == 3 { std.num.min(360 + st[sim.ROUND] * 18, 470) * (if st[MATE] != 0 { 8 } else { 10 }) / 10 } else { pace }
     stroll(mut st, gx, gy, hunt)
     if !sees { turn(mut st, gx, gy, 16) }
     ev
@@ -2043,13 +2281,22 @@ fn live(mut st: [i32]) -> u32 {
         if st[e] == sim.PERSON {
             if st[e + 5] > 0 { st[e + 5] = st[e + 5] - 1 }
             // back on their feet
-            if st[e + 5] == TIPSY { st[e + 5] = 0 }
+            if st[e + 5] == TIPSY || st[e + 5] == STANDS - 2 { st[e + 5] = 0 }
+            // the first half second they slide
+            if st[e + 5] > TIPSY + 70 && st[CRASH_T] == 0 { st[e + 1] = sim.clamp(st[e + 1] + (if st[e + 6] < 0 { -1 } else { 1 }), 40, WW - 40) }
             let held = st[sim.ACT] == sim.PEE && st[sim.ACT_E].to_u64() == e
             if st[e + 3] > 0 {
                 st[e + 3] = st[e + 3] + 1
-            } else if st[e + 5] == 0 && !held && (t + n.to_i32() * 3) % 4 == 0 {
+            } else if st[e + 5] == 0 && !held && st[MATE] != e.to_i32() && (t + n.to_i32() * 3) % 4 == 0 {
                 if st[e + 6] == 0 || sim.roll(mut st, 260) == 0 {
                     st[e + 6] = if sim.roll(mut st, 2) == 0 { 1 } else { -1 }
+                }
+                if fancied(st, e) {
+                    // what a coincidence, he is coming this way
+                    let ax = st[OX] / 256 - st[e + 1]
+                    let ay = st[OY] / 256 - st[e + 2]
+                    if sim.abs(ax) > 14 { st[e + 6] = if ax > 0 { 1 } else { -1 } }
+                    if t % 8 < 4 { st[e + 2] = st[e + 2] + sim.clamp(ay, -1, 1) }
                 }
                 let nx = st[e + 1] + st[e + 6]
                 if nx < 40 || nx > WW - 40 { st[e + 6] = 0 - st[e + 6] } else { st[e + 1] = nx }
@@ -2112,8 +2359,9 @@ pub fn step(mut st: [i32], input: u32) -> u32 {
     st[sim.TICK] = st[sim.TICK] + 1
     if st[sim.MODE] == 1 {
         st[sim.CAUGHT_T] = st[sim.CAUGHT_T] + 1
-        ev = ev | live(mut st)
+        ev = ev | live(mut st) | romance(mut st)
         camera(mut st, 9)
+        if st[sim.CAUGHT_T] >= 120 { on_the_leash_again(mut st) }
         return 0
     }
     st[TIME] = st[TIME] + 1
@@ -2180,7 +2428,7 @@ pub fn step(mut st: [i32], input: u32) -> u32 {
         st[LEAVES] = st[LEAVES] - 1
         if st[LEAVES] % 4 == 0 { burst(mut st, 1, st[X] / 256, st[Y] / 256, 16, 200, 0, 7) }
     }
-    ev = ev | live(mut st)
+    ev = ev | live(mut st) | romance(mut st)
     follow_nose(mut st)
     if st[LEASH] == 1 {
         ev = ev | led(mut st, sx, sy)
@@ -2327,7 +2575,7 @@ test "she catches a dog that stays, and loses one that runs and hides" {
     for _i: u64 in 0..200 {
         if step(mut st, 0) & sim.EV_CAUGHT != 0 { caught = true }
     }
-    assert caught && st[sim.MODE] == 1
+    assert caught
 
     let b = fresh(4)
     clear(mut b)
@@ -2487,6 +2735,81 @@ test "tied to a table: it holds, it tips, it comes along" {
     }
     assert ev & sim.EV_SMASH != 0 && ev & sim.EV_SNAP != 0
     assert st[LEASH] == 0 && far > 60
+}
+
+test "caught is a second chance: back on the leash" {
+    let st = fresh(4)
+    clear(mut st)
+    st[TIME] = 400
+    st[MARKS] = 2
+    st[OX] = st[X] - 60 * 256
+    st[OY] = st[Y]
+    st[OMODE] = 3
+    st[ALERT] = 1000
+    let caught = false
+    for _i: u64 in 0..400 { if step(mut st, 0) & sim.EV_CAUGHT != 0 { caught = true } }
+    assert caught && st[sim.MODE] == 0 && st[LEASH] == 1
+    // and it can walk again
+    let x = st[X]
+    for _i: u64 in 0..60 { let _ = step(mut st, 248 << 8 | 128 << 16) }
+    assert st[X] != x
+}
+
+test "once around the two of them, twice, and it is love" {
+    let st = fresh(4)
+    clear(mut st)
+    go_for_a_walk(mut st)
+    let px = st[OX] / 256 + 14
+    let py = st[OY] / 256 + 6
+    add(mut st, sim.PERSON, px, py, 1)
+    let e = PROPS
+    let rounds: i32 = 0
+    for i: i32 in 0i32..2600 {
+        if st[CRASH_T] == 0 && st[MATE] == 0 {
+            // in circles around her
+            let a = i * 3
+            st[X] = st[OX] + draw.wave(a) * 44
+            st[Y] = st[OY] + draw.wave(a + 64) * 44
+        }
+        let before = st[CRASH_T]
+        let _ = step(mut st, 0)
+        if before == 0 && st[CRASH_T] > 0 { rounds += 1 }
+        if st[MATE] == 0 && st[CRASH_T] == 0 && dist(st[e + 1] - st[OX] / 256, st[e + 2] - st[OY] / 256) > 30 {
+            st[e + 1] = st[OX] / 256 + 14
+            st[e + 2] = st[OY] / 256 + 6
+        }
+    }
+    assert rounds == 2
+    assert st[MATE] == e.to_i32() && st[HEARTS] == 3
+    // love lets go of the leash, and he walks at her side
+    assert st[LEASH] == 0
+    assert dist(st[e + 1] - st[OX] / 256, st[e + 2] - st[OY] / 256) < 60
+}
+
+test "a banana skin flies off with a shake and trips somebody" {
+    let st = fresh(4)
+    clear(mut st)
+    st[OX] = 60 * 256
+    st[OY] = 600 * 256
+    st[X] = 500 * 256
+    st[Y] = 500 * 256
+    st[PEEL] = 1
+    let _ = step(mut st, 0)
+    assert st[sim.CTX] == sim.SHAKE
+    for i: u64 in 0..60 { let _ = step(mut st, if i == 0 { 12 } else { 0 }) }
+    let q = find_kind(st, SKIN_OF, 500, 500)
+    assert q != 0 && st[PEEL] == 0 && st[q + 5] == 0
+    let bx = st[q + 1] - 20
+    let by = st[q + 2]
+    add(mut st, sim.PERSON, bx, by, 0)
+    let p = find_kind(st, sim.PERSON, bx, by)
+    st[p + 6] = 1
+    let fell = false
+    for _i: u64 in 0..140 {
+        let _ = step(mut st, 0)
+        if st[p + 5] > TIPSY { fell = true }
+    }
+    assert fell && st[q] == 0
 }
 
 test "a hole in the grass trips the owner" {

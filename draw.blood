@@ -897,12 +897,19 @@ pub fn stranger(mut px: [u32], p: Pic, x: i32, f: i32) {
     }
 }
 
+/// The light table from the cafe, with its foot at x, y. `f`: 0 to 7 it wobbles, 8 to
+/// 15 it tumbles along.
+pub fn table(mut px: [u32], p: Pic, x: i32, y: i32, f: i32) { actor(mut px, p, cast.TABLE + f, 66, x, y, false) }
+
 /// A passer-by with the feet at x + 6, one of cast.PEOPLE. `flag` counts from when mud hit,
 /// `fright` counts down after a scare, `back` is seen walking away.
 pub fn person(st: [i32], mut px: [u32], p: Pic, x: i32, flag: i32, variant: i32, fright: i32, back: bool) {
     let who = variant % sim.FOLK % cast.PEOPLE.len().to_i32()
     let base = cast.PEOPLE[who.to_u64()]
-    let f: i32 = if flag > 0 && flag < 32 {
+    let calm = fright == town.STANDS || fright == town.STANDS - 1
+    let f: i32 = if calm {
+        if back { 9 } else { 0 }
+    } else if flag > 0 && flag < 32 {
         18 + flag / 4
     } else if flag > 0 {
         0
@@ -916,7 +923,7 @@ pub fn person(st: [i32], mut px: [u32], p: Pic, x: i32, flag: i32, variant: i32,
     }
     shade(mut px, p, x + 6, GROUND + 5, 12, 2)
     actor(mut px, p, base + f, 69, x + 6, GROUND + 5, flag > 0)
-    if (flag > 0 && flag < 90) || fright > 0 {
+    if (flag > 0 && flag < 90) || (fright > 0 && !calm && fright < town.TIPSY) {
         rect(mut px, p, x + 4, GROUND - 74, 5, 12, INK)
         rect(mut px, p, x + 5, GROUND - 73, 3, 6, rgb(0xffffff))
         rect(mut px, p, x + 5, GROUND - 66, 3, 3, rgb(0xffffff))
@@ -1149,6 +1156,8 @@ pub fn frame(st: [i32], mut px: [u32], w: i32) {
         if pass == 1 {
             let far = x - 16 - st[sim.GAP_SEEN] / 256
             let pose: i32 = if st[sim.MODE] == 1 { lead.STAND + 2 } else if st[sim.OWNER_T] > 0 { lead.WIPE + st[sim.TICK] / 6 % 5 } else { lead.RUN + 5 + st[sim.TICK] / 4 % 5 }
+            // whoever fell for her runs along
+            if st[town.MATE] != 0 && far > -40 { person(st, mut px, p, far - 26, 0, st[st[town.MATE].to_u64() + 4], 0, false) }
             owner(st, mut px, p, far, pose, 0)
             dog(st, mut px, p, x)
         }

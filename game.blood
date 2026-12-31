@@ -46,6 +46,8 @@ pub fn step(mut st: [i32], input: u32) -> u32 {
             st[sim.TICK] = st[sim.TICK] + 1
             if t >= LOVE_LEN {
                 sim.begin_chase(mut st)
+                // a couple starts later
+                if st[town.MATE] != 0 { st[sim.GAP] = std.num.min(st[sim.GAP] + 5000, sim.GAP_MAX) }
                 st[sim.SCENE] = CHASE
                 st[SCENE_T] = 0
             }
@@ -61,6 +63,14 @@ pub fn step(mut st: [i32], input: u32) -> u32 {
         },
         _ => {
             let ev = sim.step(mut st, input)
+            if st[sim.MODE] == 1 && st[sim.CAUGHT_T] >= 120 {
+                // back to the neighborhood, as it was, on the leash
+                st[sim.SCENE] = TOWN
+                st[SCENE_T] = 0
+                town.on_the_leash_again(mut st)
+                town.settle(mut st)
+                return ev
+            }
             if st[sim.MODE] == 0 && st[sim.LEAD] == 0 && st[sim.Y] == 0 {
                 st[sim.SCENE] = WON
                 st[SCENE_T] = 0
@@ -108,7 +118,7 @@ test "chaos, love, a chase, a win and the next neighborhood" {
         let st: Vec<i32> = Vec.filled(sim.SIZE, 0)
         start(mut st, seed * 911, 300)
         let i: i32 = 0
-        while i < 40000 && st[sim.MODE] == 0 && st[sim.ROUND] < 3 {
+        while i < 40000 && st[sim.ROUND] < 3 {
             let input = bot(st, true)
             let score = st[sim.SCORE]
             let _ = step(mut st, input)
