@@ -61,7 +61,7 @@ pub const LEAD_MAX: u64 = 674
 pub const LOOK: u64 = 680     // which way the dog faces: 0 side, 1 away and aside, 2 away, 3 toward us, 4 toward us and aside
 pub const GAIT: u64 = 681     // FP, a cycle of two bounds, for the dog with eight running frames
 pub const CHASE_END: u64 = 640  // the chase uses the slots below this one
-pub const SIZE: u64 = 4600
+pub const SIZE: u64 = 6600
 
 pub const NONE: i32 = 0
 pub const HYDRANT: i32 = 1   // 1 to 3 hurt

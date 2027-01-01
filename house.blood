@@ -1,0 +1,355 @@
+/// Paints the inside of the house: two walls, three floors, and everything in `home`
+/// as the dog left it.
+namespace house
+
+const HIGH: i32 = 104   // px, the walls
+const WHOLE: [i32; 22] = [scenery.H_SOFA, scenery.H_BOOKS, scenery.H_BATH, scenery.H_FRIDGE, scenery.H_COUNTER, scenery.H_CHICKEN, scenery.H_CAKE, scenery.H_SAUSAGES, scenery.H_TV, scenery.H_VANITY, scenery.H_FOAM, scenery.H_COFFEE, scenery.H_CHAIR, scenery.H_CHAIR, scenery.H_BROOM, scenery.H_LAMP, scenery.H_PLANT, scenery.H_PAPER, scenery.H_SHOE, scenery.H_BASKET, scenery.H_FOAM, scenery.H_SHOE]
+// -1: gone
+const AFTER: [i32; 22] = [scenery.H_SOFA_B, scenery.H_BOOKS_B, scenery.H_BATH, scenery.H_FRIDGE_B, scenery.H_COUNTER, -1, scenery.H_CAKE_B, -1, scenery.H_TV_B, scenery.H_VANITY_B, -1, scenery.H_COFFEE_B, scenery.H_CHAIR_B, scenery.H_CHAIR_B, scenery.H_BROOM_B, scenery.H_LAMP_B, scenery.H_PLANT_B, -1, -1, scenery.H_BASKET, -1, -1]
+
+fn sx(st: [i32], x: i32, y: i32) -> i32 { town.screen_x(st, (x + home.HX) * 256, (y + home.HY) * 256) }
+
+fn sy(st: [i32], x: i32, y: i32) -> i32 { town.screen_y(st, (x + home.HX) * 256, (y + home.HY) * 256) }
+
+fn sprinkle(a: i32, b: i32) -> i32 { ((a * 7919 + b * 104729) % 1009 + 1009) % 1009 }
+
+/// The color of the floor at a spot, and what it is made of.
+fn floor_at(x: i32, y: i32) -> (u32, i32) {
+    let rx = x - 168
+    let ry = y - 172
+    let r = rx * rx * 10 / 27 + ry * ry * 10 / 21
+    if r < 1000 {
+        // a round rug with rings
+        let c: u32 = if r > 880 { 0xf3dfb4 } else if r > 760 { 0xb8342f } else if r > 680 { 0xf3dfb4 } else if (x / 9 + y / 9) % 2 == 0 { 0xc9453a } else { 0xbd3c34 }
+        return (c, 13)
+    }
+    if x < 152 && y < 116 {
+        // the kitchen
+        if x % 19 == 0 || y % 19 == 0 { return (0xc9bd9f, 11) }
+        return (if (x / 19 + y / 19) % 2 == 0 { 0xf4ead0 } else { 0x8fc4b4 }, 11)
+    }
+    if x > 282 && y < 110 {
+        // the bathroom corner
+        if x % 11 == 0 || y % 11 == 0 { return (0xb9d3e2, 12) }
+        return (if (x / 11 + y / 11) % 4 == 0 { 0x8fbfe0 } else { 0xe6f2f8 }, 12)
+    }
+    // planks
+    let row = y / 9
+    let along = x + row * 47 % 90
+    if y % 9 == 0 || along % 90 == 0 { return (0x8a5528, 10) }
+    let tone = sprinkle(row, along / 90) % 3
+    (if tone == 0 { 0xc98d4f } else if tone == 1 { 0xbf8245 } else { 0xd3995b }, 10)
+}
+
+/// The walls: `a` px along, `up` px above the floor. 16 in the second place is glass.
+fn wall_at(left: bool, a: i32, up: i32) -> (u32, i32) {
+    if up < 7 { return (if up == 6 { 0xcbb78d } else { 0xfff3da }, 14) }
+    if up >= HIGH - 4 { return (0xfff3da, 14) }
+    if left {
+        for from: i32 in [92i32, 196] {
+            let u = a - from
+            if u >= 0 && u < 56 && up >= 36 && up < 92 {
+                let v = up - 36
+                if u < 4 || u >= 52 || v < 4 || v >= 52 || (u >= 26 && u < 30) || (v >= 28 && v < 31) { return (0xfffaf0, 14) }
+                return (if v > 38 { 0xffd59a } else if v > 20 { 0xffc07a } else { 0xff9f6a }, 16)
+            }
+            // curtains
+            if ((u >= -9 && u < 0) || (u >= 56 && u < 65)) && up >= 26 && up < 96 { return (if u % 3 == 0 { 0xb8342f } else { 0xd8453b }, 14) }
+        }
+    } else {
+        if a < 150 && up < 62 {
+            // kitchen tiles
+            if a % 12 == 0 || up % 12 == 0 { return (0xd8ccb0, 14) }
+            return (if (a / 12 + up / 12) % 5 == 0 { 0x8fc4b4 } else { 0xfbf4e6 }, 14)
+        }
+        if a > 284 && up < 78 {
+            if a % 12 == 0 || up % 12 == 0 { return (0xa9c9dc, 14) }
+            return (0xd5eaf5, 14)
+        }
+        // a picture of somebody with four legs
+        let u = a - 236
+        let v = up - 64
+        if u >= 0 && u < 30 && v >= 0 && v < 26 {
+            if u < 3 || u >= 27 || v < 3 || v >= 23 { return (0x8a5528, 14) }
+            let d = (u - 15) * (u - 15) + (v - 12) * (v - 12)
+            if (u == 12 || u == 18) && v == 14 { return (0x1d2f3a, 14) }
+            if u > 13 && u < 17 && v > 8 && v < 11 { return (0x1d2f3a, 14) }
+            if d < 42 || (sim.abs(u - 15) > 5 && sim.abs(u - 15) < 9 && v > 8 && v < 18) { return (0x8a4f2a, 14) }
+            return (0xa9dcef, 14)
+        }
+    }
+    // wallpaper
+    let m = a % 20
+    if m < 2 { return (0xe3c98f, 14) }
+    if (m - 11) * (m - 11) + (up % 24 - 12) * (up % 24 - 12) < 7 { return (0xe08a5c, 14) }
+    (0xf2deb0, 14)
+}
+
+fn paint(mut px: [u32], i: u64, c: u32, stuff: i32, foot: i32) {
+    px[i] = draw.rgb(c)
+    if px.len() > draw.AREA * 2 { px[draw.AREA + i] = (stuff.to_u32() << 16) | (foot + 1024).to_u32() }
+}
+
+fn room(st: [i32], mut px: [u32], w: i32) {
+    let high = town.view_h(st)
+    let cx = st[town.CAMX] / 256 - town.ORIGIN_X - home.HX + home.HY
+    let cy = st[town.CAMY] / 256 - town.ORIGIN_Y - (home.HX + home.HY) / 2
+    for y: i32 in 0i32..high {
+        for x: i32 in 0i32..w {
+            let i = (y * w + x).to_u64()
+            let a = x + cx
+            let b = y + cy
+            let wx = b + a / 2
+            let wy = b - a / 2
+            if wx >= 0 && wy >= 0 && wx < home.W && wy < home.D {
+                let (c, stuff) = floor_at(wx, wy)
+                paint(mut px, i, c, stuff, y)
+            } else if a <= 0 && a > 0 - home.D && b < 0 - a / 2 && b >= 0 - a / 2 - HIGH {
+                let (c, stuff) = wall_at(true, 0 - a, 0 - a / 2 - b)
+                paint(mut px, i, c, stuff, 0 - a / 2 - cy)
+            } else if a > 0 && a < home.W && b < a / 2 && b >= a / 2 - HIGH {
+                let (c, stuff) = wall_at(false, a, a / 2 - b)
+                paint(mut px, i, c, stuff, a / 2 - cy)
+            } else {
+                // the edge of the floor, and the dark around the house
+                let lip = (wx >= home.W && wx < home.W + 7 && wy > -7 && wy < home.D + 7) || (wy >= home.D && wy < home.D + 7 && wx > -7 && wx < home.W + 7)
+                paint(mut px, i, if lip { 0x7a4a26 } else { 0x1d2f3a }, 31, 0)
+            }
+        }
+    }
+}
+
+fn puff(mut px: [u32], p: draw.Pic, x: i32, y: i32, r: i32) {
+    draw.oval(mut px, p, x, y + 1, r, r * 3 / 4, draw.rgb(0xa9c6dc))
+    draw.oval(mut px, p, x, y, r, r * 3 / 4, draw.rgb(0xffffff))
+}
+
+fn dirt(st: [i32], mut px: [u32], w: i32) {
+    let p = draw.Pic { w, h: draw.TALL }
+    for j: i32 in 0i32..home.ROWS {
+        for i: i32 in 0i32..home.COLS {
+            let what = st[home.GRID + (j * home.COLS + i).to_u64()]
+            if what != 0 {
+                let n = sprinkle(i, j)
+                let wx = i * 10 + 2 + n % 7
+                let wy = j * 10 + 2 + n / 7 % 7
+                let x = sx(st, wx, wy)
+                let y = sy(st, wx, wy)
+                if x > -12 && x < w + 12 && y > -12 && y < draw.TALL + 12 {
+                    draw.made_of(mut px, if what <= 4 { 15 } else { 28 }, y)
+                    match what {
+                        1 | 2 | 3 | 4 => {
+                            puff(mut px, p, x, y, 5 + what * 2)
+                            if what > 2 { puff(mut px, p, x + n % 9 - 4, y - 5, 4 + what) }
+                        },
+                        5 => {
+                            draw.oval(mut px, p, x, y, 4, 2, draw.rgb(0xd9e2ea))
+                            draw.oval(mut px, p, x, y - 1, 3, 2, draw.rgb(0xffffff))
+                        },
+                        6 => {
+                            draw.oval(mut px, p, x, y, 5, 3, draw.rgb(0xfff3da))
+                            draw.rect(mut px, p, x - 1, y - 2, 3, 2, draw.rgb(if n % 2 == 0 { 0xe8343e } else { 0xf7b6c8 }))
+                        },
+                        7 => draw.oval(mut px, p, x, y, 6, 3, draw.rgb(if n % 2 == 0 { 0x5a3a22 } else { 0x6e4728 })),
+                        8 => draw.oval(mut px, p, x, y, 6, 3, draw.rgb(if n % 3 == 0 { 0xe8489a } else { 0xffb3cf })),
+                        9 => {
+                            draw.line(mut px, p, x - 4, y + n % 5 - 2, x + 4, y - n % 4, 2, draw.rgb(0x8a5528))
+                            draw.rect(mut px, p, x + 1, y + 2, 3, 1, draw.rgb(0xe2b06a))
+                        },
+                        10 => {
+                            draw.rect(mut px, p, x - 4, y - 2, 8, 5, draw.rgb(0xfffaf0))
+                            draw.rect(mut px, p, x - 3, y, 5, 1, draw.rgb(0xa9b6c0))
+                        },
+                        _ => draw.oval(mut px, p, x, y, 7, 3, draw.rgb(0x8fd0ee)),
+                    }
+                }
+            }
+        }
+    }
+    // the paper, all the way through the house
+    draw.made_of(mut px, 28, 0)
+    let count = st[home.TRAIL_N]
+    for n: i32 in 1i32..count {
+        let s = home.TRAIL + (n * 2).to_u64()
+        let x0 = sx(st, st[s - 2], st[s - 1])
+        let y0 = sy(st, st[s - 2], st[s - 1])
+        let x1 = sx(st, st[s], st[s + 1])
+        let y1 = sy(st, st[s], st[s + 1])
+        draw.made_of(mut px, 28, y1)
+        draw.line(mut px, p, x0, y0 + 1, x1, y1 + 1, 6, draw.rgb(0xb9c6d0))
+        draw.line(mut px, p, x0, y0, x1, y1, 5, draw.rgb(0xffffff))
+    }
+}
+
+fn splats(st: [i32], mut px: [u32], w: i32) {
+    let p = draw.Pic { w, h: draw.TALL }
+    for c: i32 in 0i32..home.ROWS + home.COLS {
+        for up: i32 in 0i32..home.UP {
+            let much = st[home.WALLS + (c * home.UP + up).to_u64()]
+            if much > 0 {
+                let left = c < home.ROWS
+                let a = (if left { c } else { c - home.ROWS }) * 10 + 5
+                let x = if left { sx(st, 0, a) } else { sx(st, a, 0) }
+                let y = if left { sy(st, 0, a) } else { sy(st, a, 0) }
+                draw.made_of(mut px, 14, y)
+                let n = sprinkle(c, up)
+                let top = y - up * 10 - 8 + n % 5
+                puff(mut px, p, x + n % 7 - 3, top, 3 + much * 2)
+                // and it runs down
+                draw.rect(mut px, p, x + n % 7 - 4, top, 2, std.num.min(4 + n % 11, y - top), draw.rgb(0xffffff))
+            }
+        }
+    }
+}
+
+/// The can in the air, turning.
+fn can(st: [i32], mut px: [u32], w: i32) {
+    let p = draw.Pic { w, h: draw.TALL }
+    let n = scenery.H_FOAM.to_u64()
+    let iw = scenery.W[n]
+    let ih = scenery.H[n]
+    let gx = town.screen_x(st, st[home.CAN_X] + home.HX * 256, st[home.CAN_Y] + home.HY * 256)
+    let gy = town.screen_y(st, st[home.CAN_X] + home.HX * 256, st[home.CAN_Y] + home.HY * 256)
+    draw.made_of(mut px, 24, gy)
+    draw.shade(mut px, p, gx, gy, 9, 3)
+    let y0 = gy - st[home.CAN_Z] - 8
+    let turn = st[home.CAN_T] * 11
+    let c = draw.wave(turn + 64)
+    let s = draw.wave(turn)
+    for v: i32 in -24i32..25 {
+        for u: i32 in -24i32..25 {
+            let a = (u * c + v * s) / 256 + iw / 2
+            let b = (v * c - u * s) / 256 + ih / 2
+            if a >= 0 && b >= 0 && a < iw && b < ih {
+                let k = street.byte(scenery.OFF[n] + b * iw + a)
+                if k != 0 { draw.put(mut px, p, gx + u, y0 + v, draw.rgb(scenery.PAL[(scenery.COLORS[n] + k).to_u64()])) }
+            }
+        }
+    }
+    for k: i32 in 0i32..4 { puff(mut px, p, gx + s * (16 + k * 7) / 256, y0 + c * (16 + k * 7) / 256, 3 + k) }
+}
+
+fn thing(st: [i32], mut px: [u32], w: i32, k: i32) {
+    let i = k.to_u64()
+    let s = home.slot(k)
+    let broken = st[s] == 1
+    let x = sx(st, home.X_OF[i], home.Y_OF[i])
+    let y = sy(st, home.X_OF[i], home.Y_OF[i])
+    let id = if broken { AFTER[i] } else { WHOLE[i] }
+    if id < 0 { return }
+    let p = draw.Pic { w, h: draw.TALL }
+    let on_top: i32 = if k >= home.CHICKEN && k <= home.SAUSAGES { 32 } else { 0 }
+    draw.made_of(mut px, if k == home.PLANT { 23 } else if k == home.BATH || k == home.VANITY || k == home.FRIDGE { 24 } else if k == home.SOFA { 27 } else { 20 }, if on_top > 0 { sy(st, home.X_OF[4], home.Y_OF[4]) + 1 } else { y })
+    // it shakes while the dog is at it
+    let busy = st[home.DOING] == k + 1
+    let jolt: i32 = if busy { st[sim.TICK] / 3 % 3 - 1 } else { 0 }
+    if on_top == 0 { draw.shade(mut px, p, x, y, scenery.W[id.to_u64()] * 2 / 5, scenery.W[id.to_u64()] / 7) }
+    street.show(mut px, w, id, x + jolt, y - on_top, false)
+    let foam = st[s + 2]
+    for n: i32 in 0i32..std.num.min(foam, 9) {
+        let r = sprinkle(k, n * 3 + 1)
+        let wide = scenery.W[id.to_u64()] / 2
+        let tall = scenery.AY[id.to_u64()]
+        puff(mut px, p, x + (r % 100 - 50) * wide / 70, y - tall / 5 - r / 10 * tall / 160, 4 + r % 4)
+    }
+}
+
+pub fn frame(st: [i32], mut px: [u32], w: i32) {
+    let t = st[sim.TICK]
+    let p = draw.Pic { w, h: draw.TALL }
+    room(st, mut px, w)
+    splats(st, mut px, w)
+    // the door is part of the wall
+    let open = st[home.PHASE] > 0
+    let dx = sx(st, 182, 2)
+    let dy = sy(st, 182, 2)
+    draw.made_of(mut px, 20, dy)
+    street.show(mut px, w, if open { scenery.H_DOOR_B } else { scenery.H_DOOR }, dx, dy, false)
+    dirt(st, mut px, w)
+    let gx = town.screen_x(st, st[town.X], st[town.Y])
+    let gy = town.screen_y(st, st[town.X], st[town.Y])
+    let ox = town.screen_x(st, st[town.OX], st[town.OY])
+    let oy = town.screen_y(st, st[town.OX], st[town.OY])
+    // far to near; 22 is the dog, 23 the owner, 24 the can
+    let row: [i32; 25] = [0i32; 25]
+    let who: [i32; 25] = [0i32; 25]
+    for k: i32 in 0i32..25 {
+        let i = k.to_u64()
+        who[i] = k
+        row[i] = if k < 22 { home.X_OF[i] + home.Y_OF[i] + (if k >= home.CHICKEN && k <= home.SAUSAGES { 60 } else { 0 }) } else if k == 22 { (st[town.X] + st[town.Y]) / 256 - home.HX - home.HY } else if k == 23 { (st[town.OX] + st[town.OY]) / 256 - home.HX - home.HY } else { (st[home.CAN_X] + st[home.CAN_Y]) / 256 + 6 }
+    }
+    // against the wall, over the edge of the counter, the dog is in front
+    let at = st[home.DOING] - 1
+    if at >= 0 { row[22] = std.num.max(row[22], home.X_OF[at.to_u64()] + home.Y_OF[at.to_u64()] + 61) }
+    for i: i32 in 1i32..25 {
+        let r = row[i.to_u64()]
+        let k = who[i.to_u64()]
+        let j: i32 = i - 1
+        while j >= 0 && row[j.to_u64()] > r {
+            row[(j + 1).to_u64()] = row[j.to_u64()]
+            who[(j + 1).to_u64()] = who[j.to_u64()]
+            j -= 1
+        }
+        row[(j + 1).to_u64()] = r
+        who[(j + 1).to_u64()] = k
+    }
+    for i: u64 in 0..25 {
+        let k = who[i]
+        if k < 22 { thing(st, mut px, w, k) } else if k == 22 {
+            draw.made_of(mut px, 25, gy)
+            street.dog(st, mut px, w, gx, gy)
+            let doing = st[home.DOING] - 1
+            if doing >= 0 {
+                // how far along
+                let full = home.long_of(doing)
+                draw.made_of(mut px, 31, 0)
+                draw.rect(mut px, p, gx - 17, gy - 54, 34, 7, draw.rgb(0x1d2f3a))
+                draw.rect(mut px, p, gx - 15, gy - 52, 30 * std.num.min(st[home.slot(doing) + 1], full) / full, 3, draw.rgb(0xffcf3f))
+            }
+        } else if k == 23 {
+            if open && st[home.PHASE_T] > 24 {
+                draw.made_of(mut px, 25, oy)
+                draw.shade(mut px, p, ox, oy, 13, 4)
+                street.owner(st, mut px, w, ox, oy)
+            }
+        } else if st[home.CAN_T] > 0 { can(st, mut px, w) }
+    }
+    let tones: [u32; 11] = [0xf7e3bd, 0xffcf3f, 0xffffff, 0xf0719a, 0xd8f4f7, 0x85532b, 0xd9703f, 0x4fa63c, 0xfbf4e6, 0xe8343e, 0xa766f2]
+    for b0: u64 in 0..town.BIT_N {
+        let b = town.BITS + b0 * town.BIT_W
+        if st[b] > 0 {
+            let size: i32 = if st[b] > 12 { 4 } else { 3 }
+            draw.made_of(mut px, 20, st[b + 2] - st[town.CAMY] / 256)
+            draw.rect(mut px, p, (st[b + 1] - st[town.CAMX]) / 256, st[b + 2] - st[town.CAMY] / 256 - st[b + 3] / 256, size, size, draw.rgb(tones[st[b + 6].to_u64()]))
+        }
+    }
+    // an arrow over what the button would use
+    draw.made_of(mut px, 31, 0)
+    let target = st[home.TARGET] - 1
+    if target >= 0 && st[sim.ACT] == 0 && !open {
+        let i = target.to_u64()
+        let x = sx(st, home.X_OF[i], home.Y_OF[i])
+        let up: i32 = if target >= home.CHICKEN && target <= home.SAUSAGES { 32 } else { 0 }
+        let y = sy(st, home.X_OF[i], home.Y_OF[i]) - scenery.AY[WHOLE[i].to_u64()] - up - 12 + draw.wave(t * 8) / 90
+        draw.rect(mut px, p, x - 6, y - 1, 13, 4, draw.rgb(0x1d2f3a))
+        for r: i32 in 0i32..6 {
+            draw.rect(mut px, p, x - 6 + r, y + 2 + r, 13 - r * 2, 2, draw.rgb(0x1d2f3a))
+            if r < 5 { draw.rect(mut px, p, x - 5 + r, y + r, 11 - r * 2, 2, draw.rgb(0xffcf3f)) }
+        }
+    }
+}
+
+test "the house paints every pixel, whole and wrecked" {
+    for w: i32 in [260i32, 440] {
+        let st: Vec<i32> = Vec.filled(sim.SIZE, 0)
+        st[town.VIEW_H] = draw.TALL
+        game.start_home(mut st, 5, w)
+        let px: Vec<u32> = Vec.filled((w * draw.TALL).to_u64(), 0)
+        for i: i32 in 0i32..1200 {
+            let input = home.bot(st)
+            let _ = game.step(mut st, input)
+            if i % 300 == 40 { game.frame(st, mut px, w) }
+        }
+        for c in px { assert c >> 24 == 255 }
+    }
+}

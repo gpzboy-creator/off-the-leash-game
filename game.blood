@@ -5,6 +5,7 @@ namespace game
 pub const CHASE: i32 = 0
 pub const TOWN: i32 = 1
 pub const LOVE: i32 = 2      // they meet, she bolts, the picture closes
+pub const HOME: i32 = 4      // alone in the house, before the walk
 pub const WON: i32 = 3       // together; waits for the player to go on
 
 pub const SCENE_T: u64 = 671 // frames in this scene; the chase leaves this slot alone
@@ -19,6 +20,27 @@ pub fn start(mut st: [i32], seed: u32, view: i32) {
     st[town.VIEW_H] = high
     st[town.VIEW_W] = view
     open_town(mut st)
+}
+
+/// Begin in the house instead; `walk` leaves it.
+pub fn start_home(mut st: [i32], seed: u32, view: i32) {
+    start(mut st, seed, view)
+    st[town.LEASH] = 0
+    st[sim.SCENE] = HOME
+    home.enter(mut st)
+}
+
+/// Out of the house and into the street, with the score and the foam.
+pub fn walk(mut st: [i32], seed: u32) {
+    let score = st[sim.SCORE]
+    let foam = st[town.FOAMY]
+    let tired = st[home.MESS] >= 60
+    let skin = st[sim.SKIN]
+    start(mut st, seed, st[town.VIEW_W])
+    st[sim.SKIN] = skin
+    st[sim.SCORE] = score
+    st[town.FOAMY] = foam
+    st[town.TIRED] = if tired { 1 } else { 0 }
 }
 
 fn open_town(mut st: [i32]) {
@@ -64,6 +86,7 @@ pub fn step(mut st: [i32], input: u32) -> u32 {
             }
             0
         },
+        4 => home.step(mut st, input),
         _ => {
             let ev = sim.step(mut st, input)
             if st[sim.MODE] == 1 && st[sim.CAUGHT_T] >= 120 {
@@ -106,6 +129,12 @@ pub fn frame(st: [i32], mut px: [u32], w: i32) {
         if scene == LOVE && t > 78 { draw.iris(mut px, p, cx, cy, (LOVE_LEN - t - 4) * 14) }
         return
     }
+    if scene == HOME {
+        let p = draw.Pic { w, h: town.view_h(st) }
+        house.frame(st, mut px, w)
+        if t < 26 { draw.iris(mut px, p, town.screen_x(st, st[town.X], st[town.Y]), town.screen_y(st, st[town.X], st[town.Y]) - 16, t * 18) }
+        return
+    }
     if scene == WON {
         finale.frame(st, mut px, w, t)
         return
@@ -117,7 +146,7 @@ pub fn frame(st: [i32], mut px: [u32], w: i32) {
 
 /// Plays by itself, for the title screen and the tests.
 pub fn bot(st: [i32], shy: bool) -> u32 {
-    if st[sim.SCENE] == TOWN { town.bot(st, shy) } else if st[sim.SCENE] == WON { GO_ON } else { sim.careful(st) }
+    if st[sim.SCENE] == TOWN { town.bot(st, shy) } else if st[sim.SCENE] == HOME { home.bot(st) } else if st[sim.SCENE] == WON { GO_ON } else { sim.careful(st) }
 }
 
 test "chaos, love, a chase, a win and the next neighborhood" {

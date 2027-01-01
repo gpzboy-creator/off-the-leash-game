@@ -537,7 +537,7 @@ fn pup_frame(st: [i32]) -> i32 {
         // seen from the side the clumsy dog wags and pants
         return if st[sim.LOOK] == 0 { -1 } else { first }
     }
-    if st[sim.SCENE] == 1 { return first + 1 + st[sim.GAIT] * 8 / 65536 }
+    if st[sim.SCENE] == game.TOWN || st[sim.SCENE] == game.HOME { return first + 1 + st[sim.GAIT] * 8 / 65536 }
     if st[sim.FLIP] > 0 { return 5 }
     5 + st[sim.PHASE] * 4 / 65536
 }
@@ -602,7 +602,7 @@ fn move_frame(st: [i32]) -> i32 {
     if circling(st) && run < 0 { return -1 }
     let act: i32 = if circling(st) { 0 } else { st[sim.ACT] }
     let at = st[sim.ACT_T]
-    let raid = act == sim.EAT && st[sim.SCENE] == game.TOWN
+    let raid = act == sim.EAT && (st[sim.SCENE] == game.TOWN || st[sim.SCENE] == game.HOME)
     let munching = st[sim.SCENE] == game.TOWN && st[town.CHEW_T] > 0 && act == 0 && st[sim.STILL] == 1
     let swims = st[sim.SCENE] == game.TOWN && st[town.WET] == 1 && st[town.HOP_T] == 0
     let trick: i32 = if act == 0 || at == 0 {
@@ -649,7 +649,7 @@ fn move_frame(st: [i32]) -> i32 {
     if st[sim.FLIP] > 0 { return run + 4 }
     let view = run + st[sim.LOOK] * 9
     if st[sim.STILL] == 1 { return view }
-    view + 1 + (if st[sim.SCENE] == game.TOWN { st[sim.GAIT] } else { st[sim.PHASE] }) * 8 / 65536
+    view + 1 + (if st[sim.SCENE] == game.TOWN || st[sim.SCENE] == game.HOME { st[sim.GAIT] } else { st[sim.PHASE] }) * 8 / 65536
 }
 
 /// The coat with mud, leaves and water on it, each from 0 to 100. The spots were
@@ -709,7 +709,7 @@ pub fn dog(st: [i32], mut px: [u32], p: Pic, x: i32) {
     let mf = move_frame(st)
     let own = drawn(st)
     let rolling = settled && act == sim.WALLOW && mf < 0
-    let climbing = settled && act == sim.EAT && st[sim.SCENE] == game.TOWN && at > 4 && at < town.RAID_TIP
+    let climbing = settled && act == sim.EAT && (st[sim.SCENE] == game.TOWN || st[sim.SCENE] == game.HOME) && at > 4 && at < town.RAID_TIP
     let clumsy = st[sim.SKIN] != 2
     let tmp: [u32; 4096] = [0u32; 4096]
     let pf = pup_frame(st)
@@ -743,7 +743,8 @@ pub fn dog(st: [i32], mut px: [u32], p: Pic, x: i32) {
     }
     let look = st[sim.LOOK]
     let turned = (pf >= 0 || (own >= 0 && moves.RUN[own.to_u64()] >= 0 && act == 0 && !caught)) && look != 0
-    let tied = st[town.LEASH] != 0
+    // at home it hangs by the door
+    let tied = st[town.LEASH] != 0 || st[sim.SCENE] == game.HOME
     if turned && !tied && (look == 3 || look == 4) { stream(st, mut px, p, x + 34, foot - 21) }
     if !caught && !settled && !flipping && !turned && !tied {
         // the loose end of the leash, whipping behind the dog

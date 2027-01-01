@@ -42,7 +42,7 @@ fn ripples(mut px: [u32], w: i32, x: i32, y: i32, t: i32, wide: i32) {
 
 fn facing(w: i32, y: i32, axis: i32) -> draw.Pic { draw.Pic { w, h: draw.TALL, dy: y - G, mirror: true, axis } }
 
-fn byte(i: i32) -> i32 { ((scenery.PIX[(i >> 3).to_u64()] >> ((i & 7) * 8).to_u64()) & 255).to_i32() }
+pub fn byte(i: i32) -> i32 { ((scenery.PIX[(i >> 3).to_u64()] >> ((i & 7) * 8).to_u64()) & 255).to_i32() }
 
 /// Which ground tile lies at a spot on the map. `i` and `j` count tiles from far
 /// outside the map, so that they are never negative.
@@ -217,7 +217,7 @@ fn dot(mut px: [u32], p: draw.Pic, left: i32, top: i32, x: i32, y: i32, size: i3
 }
 
 /// Paint one picture with its foot at (x, y). `sheer` leaves out every other pixel.
-fn show(mut px: [u32], w: i32, id: i32, x: i32, y: i32, sheer: bool) {
+pub fn show(mut px: [u32], w: i32, id: i32, x: i32, y: i32, sheer: bool) {
     show_way(mut px, w, id, x, y, sheer, false)
 }
 
@@ -805,7 +805,7 @@ fn upright(st: [i32], mut px: [u32], w: i32, e: u64, x: i32, y: i32) {
 
 fn in_bush(st: [i32], e: u64) -> bool { st[town.HIDDEN] == 1 && sim.abs(st[e + 1] - st[town.X] / 256) < 20 && sim.abs(st[e + 2] - st[town.Y] / 256) < 20 }
 
-fn dog(st: [i32], mut px: [u32], w: i32, x: i32, y: i32) {
+pub fn dog(st: [i32], mut px: [u32], w: i32, x: i32, y: i32) {
     // in the bush only the eyes show
     if st[town.HIDDEN] == 1 && st[town.HOP_T] == 0 { return }
     let t = st[sim.TICK]
@@ -823,6 +823,20 @@ fn dog(st: [i32], mut px: [u32], w: i32, x: i32, y: i32) {
             draw.rect(mut px, p, front + 4 * st[town.FACE], G - 6, 2, 2, draw.rgb(0xd8f4f7))
         }
     }
+    if st[town.FOAMY] > 0 {
+        // a beard, a wig and a back of shaving foam
+        let f = st[town.FACE]
+        let n = 1 + st[town.FOAMY] / 12
+        let puffs: [i32; 27] = [14, -19, 5, 17, -32, 4, 2, -25, 5, -8, -24, 5, 9, -28, 4, -15, -20, 4, 20, -24, 3, -3, -28, 4, 12, -35, 3]
+        for k: i32 in 0i32..std.num.min(n, 9) {
+            let q = (k * 3).to_u64()
+            let side: i32 = if st[sim.LOOK] == 2 || st[sim.LOOK] == 3 { 3 } else { 1 }
+            let fx = x + f * puffs[q] / side
+            let fy = G + puffs[q + 1] + draw.wave(t * 9 + k * 60) / 200
+            draw.oval(mut px, p, fx, fy + 1, puffs[q + 2], puffs[q + 2], draw.rgb(0xbfd6e6))
+            draw.oval(mut px, p, fx, fy, puffs[q + 2], puffs[q + 2] - 1, draw.rgb(0xffffff))
+        }
+    }
     // how far along the mischief is
     let full = town.length_of(st[sim.ACT])
     if full > 0 && st[sim.ACT_T] > 0 {
@@ -832,7 +846,7 @@ fn dog(st: [i32], mut px: [u32], w: i32, x: i32, y: i32) {
     }
 }
 
-fn owner(st: [i32], mut px: [u32], w: i32, x: i32, foot: i32) {
+pub fn owner(st: [i32], mut px: [u32], w: i32, x: i32, foot: i32) {
     let y = if st[town.FLY_T] > 0 { foot - town.flight(st) } else { foot }
     let found = st[sim.SCENE] == game.LOVE || st[town.OMODE] == 3
     let deep = depth(st[town.OX], st[town.OY], 12)

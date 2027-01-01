@@ -1,7 +1,7 @@
 // Development aid: `node shot.mjs bot` for statistics, `node shot.mjs out.png` for pictures.
 import fs from 'fs';import zlib from 'zlib';
 const {instance:{exports:e}}=await WebAssembly.instantiate(fs.readFileSync('leash.wasm'));e.__wasm_call_ctors?.();
-const N=4600,S=e.blood_alloc(N*4,16)>>>0,P=e.blood_alloc(600*600*4,16)>>>0;const st=()=>new Int32Array(e.memory.buffer,S,N);
+const N=6600,S=e.blood_alloc(N*4,16)>>>0,P=e.blood_alloc(600*600*4,16)>>>0;const st=()=>new Int32Array(e.memory.buffer,S,N);
 function png(w,h,b,f){const raw=Buffer.alloc((w*4+1)*h);for(let y=0;y<h;y++)Buffer.from(b.buffer,b.byteOffset+y*w*4,w*4).copy(raw,y*(w*4+1)+1);
 const ch=(t,d)=>{const x=Buffer.concat([Buffer.from(t),d]),l=Buffer.alloc(4),c=Buffer.alloc(4);l.writeUInt32BE(d.length);c.writeUInt32BE(zlib.crc32(x));return Buffer.concat([l,x,c])};
 const i=Buffer.alloc(13);i.writeUInt32BE(w,0);i.writeUInt32BE(h,4);i[8]=8;i[9]=6;fs.writeFileSync(f,Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),ch('IHDR',i),ch('IDAT',zlib.deflateSync(raw)),ch('IEND',Buffer.alloc(0))]))}

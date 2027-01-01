@@ -6,6 +6,13 @@ namespace leash
 @export("leash_init")
 pub fn leash_init(mut st: [i32], seed: u32, view: i32) { game.start(mut st, seed, view) }
 
+/// Start a new game in the house, alone; `leash_walk` goes out with her.
+@export("leash_home")
+pub fn leash_home(mut st: [i32], seed: u32, view: i32) { game.start_home(mut st, seed, view) }
+
+@export("leash_walk")
+pub fn leash_walk(mut st: [i32], seed: u32) { game.walk(mut st, seed) }
+
 /// Advance 1/60 second. Input: 1 jump held, 2 jump pressed, 4 mischief held,
 /// 8 mischief pressed; 16 go on after a win; bits 8 to 15 and 16 to 23 are the stick, each plus 128.
 /// Returns the events of the frame (see `sim.EV_*`).

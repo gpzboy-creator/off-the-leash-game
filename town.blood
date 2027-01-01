@@ -163,6 +163,8 @@ pub const HIT_BIN: i32 = 2
 pub const HIT_BENCH: i32 = 4
 pub const HIT_POTS: i32 = 8
 const ENOUGH: i32 = 3          // different kinds, then she lets go
+pub const FOAMY: u64 = 4517  // shaving foam on the dog, 0 to 100
+pub const TIRED: u64 = 4518  // 1 when she has come home to a wreck: she lets go sooner
 const CRASH_LEN: i32 = 140
 const BOSS: i32 = 1            // places in cast.PEOPLE
 const TOURIST: i32 = 2
@@ -831,7 +833,7 @@ fn knocked(mut st: [i32], how: i32, e: u64) -> u32 {
     if st[KNOCKS] & how == 0 {
         st[KNOCKS] = st[KNOCKS] | how
         st[KNOCK_N] = st[KNOCK_N] + 1
-        if st[KNOCK_N] >= ENOUGH && st[LEASH] == 1 { st[LET_GO] = 50 }
+        if st[KNOCK_N] >= ENOUGH - st[TIRED] && st[LEASH] == 1 { st[LET_GO] = 50 }
     }
     ev
 }
@@ -1613,7 +1615,7 @@ fn tally(mut st: [i32], was: [i32; 8]) -> u32 {
     ev
 }
 
-fn burst(mut st: [i32], count: i32, x: i32, y: i32, z: i32, spread: i32, lift: i32, color: i32) {
+pub fn burst(mut st: [i32], count: i32, x: i32, y: i32, z: i32, spread: i32, lift: i32, color: i32) {
     let left: i32 = count
     for n: u64 in 0..BIT_N {
         let b = BITS + n * BIT_W
@@ -1632,7 +1634,7 @@ fn burst(mut st: [i32], count: i32, x: i32, y: i32, z: i32, spread: i32, lift: i
 }
 
 /// A splash: 0 mud, 1 drops, 2 leaves, 3 a crown of water.
-fn splash_up(mut st: [i32], kind: i32, x: i32, y: i32, z: i32) {
+pub fn splash_up(mut st: [i32], kind: i32, x: i32, y: i32, z: i32) {
     // in a free slot, or in the place of the oldest
     let best: u64 = FX
     for n: u64 in 0..FX_N {
@@ -1649,7 +1651,7 @@ fn splash_up(mut st: [i32], kind: i32, x: i32, y: i32, z: i32) {
 /// the dog shows what it has been up to. Only a swim washes it off.
 fn stays(st: [i32], least: i32) -> i32 { least + std.num.min(st[SHAKES] * 4, 14) }
 
-fn dist(dx: i32, dy: i32) -> i32 { std.u32.isqrt((dx * dx + dy * dy).to_u32()).to_i32() }
+pub fn dist(dx: i32, dy: i32) -> i32 { std.u32.isqrt((dx * dx + dy * dy).to_u32()).to_i32() }
 
 /// The mischief that a thing invites, or 0.
 fn use_of(kind: i32) -> i32 {
@@ -2678,7 +2680,7 @@ pub fn in_pond(x: i32, y: i32) -> bool {
 }
 
 /// Turn the dog to one of eight ways, for a direction in the picture.
-fn face(mut st: [i32], sx: i32, sy: i32) {
+pub fn face(mut st: [i32], sx: i32, sy: i32) {
     if sim.abs(sx) * 6 > sim.abs(sy) { st[FACE] = if sx > 0 { 1 } else { -1 } }
     let ax = sim.abs(sx)
     let ay = sim.abs(sy)
@@ -2828,7 +2830,7 @@ pub fn seen(st: [i32], x: i32, y: i32) -> bool {
 }
 
 /// Turn her eyes toward a direction, by `rate`/256 of the way.
-fn turn(mut st: [i32], dx: i32, dy: i32, rate: i32) {
+pub fn turn(mut st: [i32], dx: i32, dy: i32, rate: i32) {
     let d = std.num.max(dist(dx, dy), 1)
     let nx = st[ODX] + (dx * 256 / d - st[ODX]) * rate / 256
     let ny = st[ODY] + (dy * 256 / d - st[ODY]) * rate / 256
@@ -3244,6 +3246,8 @@ pub fn step(mut st: [i32], input: u32) -> u32 {
         ev = ev | walk(mut st, sx, sy)
     }
     if st[sim.ACT] != 0 { ev = ev | mischief(mut st, held) }
+    // the foam from the house wears off, in the pond at once
+    if st[FOAMY] > 0 && (st[WET] == 1 || st[sim.TICK] % 90 == 0) { st[FOAMY] = st[FOAMY] - 1 }
     // the coat dries slowly, and drips meanwhile
     if st[SOAK] > 0 && st[WET] == 0 && st[sim.TICK] % (if st[SOAK] > 22 { 10 } else { 60 }) == 0 {
         st[SOAK] = st[SOAK] - 1
