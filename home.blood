@@ -7,10 +7,10 @@ pub const HX: i32 = 400
 pub const HY: i32 = 200
 pub const W: i32 = 380
 pub const D: i32 = 280
-pub const TIME_LEN: i32 = 80 * 60
+pub const TIME_LEN: i32 = 90 * 60
 
 // things, in the order of `X_OF`
-pub const THINGS: i32 = 22
+pub const THINGS: i32 = 25
 pub const SOFA: i32 = 0
 pub const BOOKS: i32 = 1
 pub const BATH: i32 = 2
@@ -33,19 +33,27 @@ pub const SHOE: i32 = 18
 pub const BASKET: i32 = 19
 pub const FOAM_2: i32 = 20
 pub const SHOE_2: i32 = 21
+pub const TABLE: i32 = 22
+pub const TOILET: i32 = 23
+pub const BED: i32 = 24
+// The rooms: the kitchen in the far corner, the bathroom on the right behind low walls,
+// the living room with the sofa across from the television, and the bedroom behind it.
 // where each one stands in the room, half its size, and what it is worth; worth 0
 // cannot be harmed
-pub const X_OF: [i32; 22] = [34, 17, 44, 24, 92, 64, 92, 120, 264, 336, 300, 165, 112, 66, 224, 20, 236, 358, 206, 292, 118, 332]
-pub const Y_OF: [i32; 22] = [172, 66, 256, 18, 20, 20, 20, 20, 22, 18, 58, 168, 84, 96, 14, 114, 254, 84, 56, 182, 232, 158]
-const RX_OF: [i32; 22] = [25, 15, 36, 17, 48, 0, 0, 0, 30, 24, 0, 22, 9, 9, 0, 0, 10, 0, 0, 0, 0, 0]
-const RY_OF: [i32; 22] = [46, 26, 16, 17, 19, 0, 0, 0, 20, 17, 0, 18, 9, 9, 0, 0, 10, 0, 0, 0, 0, 0]
-const WORTH: [i32; 22] = [16, 10, 6, 8, 0, 6, 10, 6, 12, 10, 14, 10, 6, 6, 6, 6, 8, 8, 4, 0, 14, 4]
-const LONG: [i32; 22] = [190, 60, 130, 50, 0, 120, 130, 120, 56, 100, 46, 120, 90, 90, 90, 30, 80, 24, 70, 0, 46, 70]
+pub const X_OF: [i32; 25] = [34, 17, 330, 24, 92, 66, 88, 112, 190, 286, 316, 108, 56, 124, 156, 20, 22, 370, 222, 352, 268, 206, 88, 346, 282]
+pub const Y_OF: [i32; 25] = [206, 126, 88, 18, 20, 20, 70, 20, 206, 18, 46, 206, 78, 76, 12, 158, 266, 72, 30, 160, 70, 44, 72, 18, 226]
+const RX_OF: [i32; 25] = [25, 15, 36, 17, 48, 0, 0, 0, 14, 22, 0, 20, 9, 9, 0, 0, 10, 0, 0, 0, 0, 0, 19, 13, 46]
+const RY_OF: [i32; 25] = [46, 26, 16, 17, 19, 0, 0, 0, 20, 16, 0, 18, 9, 9, 0, 0, 8, 0, 0, 0, 0, 0, 15, 13, 28]
+const WORTH: [i32; 25] = [16, 10, 6, 8, 0, 6, 10, 6, 12, 10, 14, 10, 6, 6, 6, 6, 8, 8, 4, 0, 14, 4, 0, 6, 12]
+const ALL_WORTH: i32 = 188
+const LONG: [i32; 25] = [190, 60, 130, 50, 0, 120, 130, 120, 56, 100, 46, 120, 90, 90, 90, 30, 80, 24, 70, 0, 46, 70, 0, 60, 120]
+/// Low walls between the rooms: from x, y to x, y.
+pub const INNER: [i32; 12] = [248, 0, 254, 130, 294, 124, 380, 130, 222, 168, 228, 280]
 
 // a thing has 3 slots: 1 when done, how far along, foam on it
 pub const AT: u64 = 4600
 // what lies on the floor, a cell of 10 px: 1 to 4 foam, 5 feathers, 6 cream, 7 soil,
-// 8 powder, 9 splinters, 10 paper, 11 water
+// 8 powder, 9 splinters, 10 paper, 11 water, 12 what drips from a wet dog
 pub const GRID: u64 = 4700
 pub const COLS: i32 = 38
 pub const ROWS: i32 = 28
@@ -71,6 +79,11 @@ pub const TRAIL_N: u64 = 6415
 pub const SPRAYS: u64 = 6416 // cans set off
 pub const WORN: u64 = 6417   // how much of the worth is gone
 pub const TRAIL: u64 = 6420  // 80 points of paper
+pub const IN_IT: u64 = 6590   // 1 while the dog is in the bath or on the bed
+const FROM_X: u64 = 6591     // where it came from
+const FROM_Y: u64 = 6592
+pub const SOAKED: u64 = 6593 // how many things it has made wet
+pub const WET_OF: u64 = 6600 // a slot for each thing, 0 to 100
 pub const CAN_LEN: i32 = 330
 pub const PSHH: u32 = 256    // an event: the can goes off
 
@@ -80,8 +93,9 @@ pub fn enter(mut st: [i32]) {
     for k: u64 in AT..sim.SIZE { st[k] = 0 }
     for n: u64 in 0..town.PROP_N { st[town.PROPS + n * town.PROP_W] = 0 }
     st[game.SCENE_T] = 0
-    st[town.X] = (HX + 292) * 256
-    st[town.Y] = (HY + 186) * 256
+    st[town.X] = (HX + 346) * 256
+    st[town.Y] = (HY + 158) * 256
+    st[town.SOAK] = 0
     st[town.VX] = 0
     st[town.VY] = 0
     st[town.FACE] = -1
@@ -117,7 +131,8 @@ fn look_at(mut st: [i32], rate: i32) {
 
 fn free(st: [i32], x: i32, y: i32) -> bool {
     if x < 12 || y < 12 || x > W - 10 || y > D - 10 { return false }
-    for k: u64 in 0..22 {
+    for n: u64 in 0..3 { if x > INNER[n * 4] - 5 && y > INNER[n * 4 + 1] - 5 && x < INNER[n * 4 + 2] + 5 && y < INNER[n * 4 + 3] + 5 { return false } }
+    for k: u64 in 0..25 {
         // what is in pieces no longer stands in the way
         let soft = st[slot(k.to_i32())] == 1 && (k == 12 || k == 13 || k == 16 || k == 11)
         if RX_OF[k] > 0 && !soft && sim.abs(X_OF[k] - x) < RX_OF[k] + 5 && sim.abs(Y_OF[k] - y) < RY_OF[k] + 5 { return false }
@@ -161,7 +176,7 @@ fn spray(mut st: [i32], x: i32, y: i32) {
         }
         return
     }
-    for k: u64 in 0..22 {
+    for k: u64 in 0..25 {
         if RX_OF[k] > 0 && sim.abs(X_OF[k] - x) < RX_OF[k] && sim.abs(Y_OF[k] - y) < RY_OF[k] {
             let s = slot(k.to_i32()) + 2
             st[s] = std.num.min(st[s] + 1, 9)
@@ -178,14 +193,16 @@ fn reach(st: [i32], k: i32) -> i32 {
     let dx = std.num.max(sim.abs(st[town.X] / 256 - HX - X_OF[i]) - RX_OF[i], 0)
     let dy = std.num.max(sim.abs(st[town.Y] / 256 - HY - Y_OF[i]) - RY_OF[i], 0)
     // food on the counter is reached over its edge
-    if k >= CHICKEN && k <= SAUSAGES { dx + std.num.max(dy - 20, 0) } else { dx + dy }
+    if k == CAKE { std.num.max(dx - 19, 0) + std.num.max(dy - 15, 0) } else if k >= CHICKEN && k <= SAUSAGES { dx + std.num.max(dy - 20, 0) } else { dx + dy }
 }
 
 fn context(mut st: [i32]) {
     let best: i32 = 24
     st[TARGET] = 0
+    st[sim.CTX] = sim.BARK
     for k: i32 in 0i32..THINGS {
-        if WORTH[k.to_u64()] > 0 && st[slot(k)] == 0 {
+        // a bath is always good
+        if WORTH[k.to_u64()] > 0 && (st[slot(k)] == 0 || (k == BATH && st[town.SOAK] < 50)) {
             let d = reach(st, k)
             if d < best {
                 best = d
@@ -193,10 +210,11 @@ fn context(mut st: [i32]) {
             }
         }
     }
+    if st[TARGET] == 0 && (st[town.SOAK] > 24 || st[town.FOAMY] > 20) { st[sim.CTX] = sim.SHAKE }
 }
 
 /// How the dog holds itself while it does this.
-fn act_of(k: i32) -> i32 { if k == SOFA || k == PLANT { sim.DIG } else if k == BATH { sim.WALLOW } else if k >= CHICKEN && k <= SAUSAGES { sim.EAT } else { sim.STEAL } }
+fn act_of(k: i32) -> i32 { if k == SOFA || k == PLANT { sim.DIG } else if k == BATH || k == BED { sim.WALLOW } else if k >= CHICKEN && k <= SAUSAGES { sim.EAT } else { sim.STEAL } }
 
 pub fn long_of(k: i32) -> i32 { LONG[k.to_u64()] }
 
@@ -206,6 +224,8 @@ fn done(mut st: [i32], k: i32) -> u32 {
     let y = Y_OF[i]
     let wx = x + HX
     let wy = y + HY
+    // the second bath breaks nothing any more
+    if st[slot(k)] == 1 { return sim.EV_SPLASH }
     st[slot(k)] = 1
     st[LAST] = k + 1
     st[BROKEN] = st[BROKEN] + 1
@@ -222,8 +242,8 @@ fn done(mut st: [i32], k: i32) -> u32 {
             town.burst(mut st, 14, wx + 20, wy, 50, 600, 200, 9)
         },
         2 => {
-            litter(mut st, 11, x + 20, y - 30, 40, 16)
-            litter(mut st, 1, x + 10, y - 34, 30, 14)
+            litter(mut st, 11, x - 20, y - 24, 40, 16)
+            litter(mut st, 1, x - 24, y - 26, 30, 10)
             town.burst(mut st, 24, wx, wy, 26, 900, 500, 4)
             st[town.FOAMY] = std.num.min(st[town.FOAMY] + 40, 100)
         },
@@ -239,6 +259,15 @@ fn done(mut st: [i32], k: i32) -> u32 {
             litter(mut st, 8, x - 6, y + 34, 32, 20)
             town.burst(mut st, 22, wx, wy + 14, 40, 800, 420, 3)
             town.burst(mut st, 10, wx, wy + 14, 40, 800, 420, 10)
+        },
+        23 => {
+            litter(mut st, 11, x, y + 24, 22, 12)
+            town.burst(mut st, 18, wx, wy + 8, 20, 800, 480, 4)
+            return sim.EV_SPLASH
+        },
+        24 => {
+            litter(mut st, 5, x, y, 62, 36)
+            town.burst(mut st, 34, wx, wy, 26, 1100, 460, 2)
         },
         16 => {
             litter(mut st, 7, x - 14, y - 10, 30, 14)
@@ -271,6 +300,8 @@ fn specks(k: i32) -> i32 {
         0 => 2,
         2 => 4,
         3 => 4,
+        23 => 4,
+        24 => 2,
         5 => 6,
         6 => 3,
         7 => 9,
@@ -288,6 +319,7 @@ fn work(mut st: [i32]) -> u32 {
         // a bark or a shake runs by itself
         st[sim.ACT_T] = st[sim.ACT_T] + 1
         if st[sim.ACT] == sim.BARK && (st[sim.ACT_T] == sim.WOOF_1 || st[sim.ACT_T] == sim.WOOF_2) { return sim.EV_BARK }
+        if st[sim.ACT] == sim.SHAKE { return shake(mut st) }
         if st[sim.ACT_T] > 50 { st[sim.ACT] = 0 }
         return 0
     }
@@ -300,12 +332,22 @@ fn work(mut st: [i32]) -> u32 {
         // up at the counter with the front paws, then down with the loot
         st[sim.ACT_T] = if t < 70 { 6 + t * 34 / 70 } else { town.RAID_OUT + (t - 70) }
         if t == 70 { ev = ev | sim.EV_STEAL }
-    } else { st[sim.ACT_T] = st[sim.ACT_T] + 1 }
+    } else if st[IN_IT] == 1 { st[sim.ACT_T] = 10 + t % 40 } else { st[sim.ACT_T] = st[sim.ACT_T] + 1 }
+    if k == BATH {
+        // scrub, splash
+        st[town.SOAK] = std.num.min(st[town.SOAK] + 2, 100)
+        st[sim.DIRT] = std.num.max(st[sim.DIRT] - 1, 0)
+        if t % 7 == 0 {
+            town.burst(mut st, 5, X_OF[2] + HX, Y_OF[2] + HY, 24, 700, 420, if t % 2 == 0 { 4 } else { 2 })
+            litter(mut st, if t % 3 == 0 { 1 } else { 11 }, X_OF[2] - 6, Y_OF[2] - 20, 30, 1)
+        }
+        if t % 24 == 0 { ev = ev | sim.EV_SPLASH }
+    }
     if t % 9 == 0 {
         let x = st[town.X] / 256 + st[town.FACE] * 9
         let y = st[town.Y] / 256 - st[town.FACE] * 9
         town.burst(mut st, 2, x, y, 14, 500, 260, specks(k))
-        if t % 18 == 0 { ev = ev | (if k == SOFA || k == PLANT { sim.EV_DIG } else { sim.EV_CHOMP }) }
+        if t % 18 == 0 && k != BATH { ev = ev | (if k == SOFA || k == PLANT || k == BED { sim.EV_DIG } else { sim.EV_CHOMP }) }
         if k == SOFA { litter(mut st, 5, X_OF[0] + 40, Y_OF[0], 40, 1) }
     }
     if t >= all {
@@ -314,6 +356,73 @@ fn work(mut st: [i32]) -> u32 {
         ev = ev | done(mut st, k)
     }
     ev
+}
+
+/// Once from nose to tail. What was in the coat is now on everything around it.
+fn shake(mut st: [i32]) -> u32 {
+    let t = st[sim.ACT_T]
+    let x = st[town.X] / 256 - HX
+    let y = st[town.Y] / 256 - HY
+    let foam = st[town.FOAMY]
+    let wet = st[town.SOAK]
+    if t % 3 == 0 && t < 30 {
+        for n: i32 in 0i32..4 {
+            let dx = sim.roll(mut st, 120) - 60
+            let dy = sim.roll(mut st, 120) - 60
+            if foam > 20 && n % 2 == 0 { spray(mut st, x + dx, y + dy) } else if wet > 20 { drop_on(mut st, x + dx, y + dy) }
+        }
+        town.burst(mut st, 6, x + HX, y + HY, 18, 1300, 380, if foam > 20 && t % 2 == 0 { 2 } else { 4 })
+    }
+    if t == 12 && wet > 24 {
+        for k: i32 in 0i32..THINGS { if reach(st, k) < 46 { moisten(mut st, k, 60) } }
+    }
+    if t > 4 {
+        st[town.SOAK] = std.num.max(wet - 3, std.num.min(wet, 18))
+        st[town.FOAMY] = std.num.max(foam - 3, std.num.min(foam, 12))
+    }
+    if t >= 34 { st[sim.ACT] = 0 }
+    if t == 2 { sim.EV_SHAKE } else { 0 }
+}
+
+/// Water where nothing else lies yet.
+fn drop_on(mut st: [i32], x: i32, y: i32) {
+    let c = cell(x, y)
+    if c >= 0 && st[GRID + c.to_u64()] == 0 { drop(mut st, 12, x, y) }
+}
+
+fn moisten(mut st: [i32], k: i32, by: i32) {
+    let s = WET_OF + k.to_u64()
+    let before = st[s]
+    st[s] = std.num.min(before + by, 100)
+    if before < 50 && st[s] >= 50 {
+        st[SOAKED] = st[SOAKED] + 1
+        sim.points(mut st, 20)
+    }
+}
+
+/// A wet dog leaves a trail, and everything it rubs against is wet too.
+fn drip(mut st: [i32]) {
+    if st[IN_IT] == 1 || st[town.SOAK] < 20 { return }
+    let t = st[sim.TICK]
+    let x = st[town.X] / 256 - HX
+    let y = st[town.Y] / 256 - HY
+    if t % 5 == 0 { drop_on(mut st, x, y) }
+    if t % 4 == 0 { for k: i32 in 0i32..THINGS { if k != BATH && reach(st, k) < 16 { moisten(mut st, k, 7) } } }
+    if t % 16 == 0 {
+        st[town.SOAK] = st[town.SOAK] - 1
+        town.burst(mut st, 1, x + HX, y + HY, 12, 260, 0, 4)
+    }
+}
+
+/// Out of the bath or off the bed, back to where it stood.
+fn get_out(mut st: [i32]) {
+    st[IN_IT] = 0
+    st[town.X] = st[FROM_X]
+    st[town.Y] = st[FROM_Y]
+    // with a hop
+    st[sim.Y] = 1
+    st[sim.ACT_E] = 20
+    town.burst(mut st, 6, st[town.X] / 256, st[town.Y] / 256, 6, 500, 200, if st[town.SOAK] > 20 { 4 } else { 2 })
 }
 
 /// The can: pressure drives it round the room, and it sprays all the way.
@@ -440,7 +549,21 @@ pub fn step(mut st: [i32], input: u32) -> u32 {
             st[sim.WANT] = 0
             st[sim.LOOK] = 0
             let i = k.to_u64()
+            if k == BATH || k == BED {
+                st[IN_IT] = 1
+                st[FROM_X] = st[town.X]
+                st[FROM_Y] = st[town.Y]
+                st[town.X] = (HX + X_OF[i]) * 256
+                st[town.Y] = (HY + Y_OF[i]) * 256
+                st[sim.Y] = (if k == BATH { 10 } else { 20 }) * 256
+            }
             st[town.FACE] = if (st[town.X] - st[town.Y]) / 256 <= X_OF[i] + HX - Y_OF[i] - HY { 1 } else { -1 }
+        } else if st[sim.WANT] > 0 && st[sim.CTX] == sim.SHAKE {
+            st[sim.ACT] = sim.SHAKE
+            st[sim.ACT_T] = 0
+            st[sim.WANT] = 0
+            st[sim.LOOK] = 0
+            st[DOING] = 0
         } else if input & town.BARK_TAP != 0 {
             st[sim.ACT] = sim.BARK
             st[sim.ACT_T] = 0
@@ -452,11 +575,11 @@ pub fn step(mut st: [i32], input: u32) -> u32 {
             ev = ev | sim.EV_JUMP
         }
     }
-    if st[sim.Y] > 0 {
+    if st[sim.Y] > 0 && st[IN_IT] == 0 {
         st[sim.ACT_E] = st[sim.ACT_E] - 1
         st[sim.Y] = 256 * 20 * (26 - st[sim.ACT_E]) * st[sim.ACT_E] * 4 / 676
     }
-    let working = st[sim.ACT] != 0 && st[sim.ACT] != sim.BARK
+    let working = st[sim.ACT] != 0 && st[sim.ACT] != sim.BARK && st[sim.ACT] != sim.SHAKE
     if working {
         st[sim.STILL] = 0
         st[town.VX] = 0
@@ -468,6 +591,8 @@ pub fn step(mut st: [i32], input: u32) -> u32 {
         }
     } else if alone { ev = ev | roam(mut st, sx, sy) } else { ev = ev | roam(mut st, 0, 0) }
     if st[sim.ACT] != 0 { ev = ev | work(mut st) }
+    if st[IN_IT] == 1 && st[DOING] == 0 { get_out(mut st) }
+    drip(mut st)
     if st[CAN_T] > 0 { ev = ev | rocket(mut st) }
     if st[ROLL_T] > 0 {
         st[ROLL_T] = st[ROLL_T] - 1
@@ -482,7 +607,7 @@ pub fn step(mut st: [i32], input: u32) -> u32 {
     }
     specks_fly(mut st)
     // three parts what is broken, one part what lies about
-    st[MESS] = std.num.min(st[WORN] * 75 / 170 + std.num.min(st[DIRTY] * 25 / 420, 25), 100)
+    st[MESS] = std.num.min(st[WORN] * 75 / ALL_WORTH + std.num.min(st[DIRTY] * 25 / 420, 25) + std.num.min(st[SOAKED] / 2, 8), 100)
     if alone {
         st[LEFT] = st[LEFT] - 1
         if st[LEFT] <= 0 || (st[MESS] >= 100 && st[CAN_T] == 0) {
@@ -490,6 +615,7 @@ pub fn step(mut st: [i32], input: u32) -> u32 {
             st[PHASE_T] = 0
             st[sim.ACT] = 0
             st[DOING] = 0
+            if st[IN_IT] == 1 { get_out(mut st) }
         }
     } else { ev = ev | arrive(mut st) }
     look_at(mut st, 9)
@@ -524,6 +650,9 @@ fn arrive(mut st: [i32]) -> u32 {
     if t == 30 || (t == 150 && st[MESS] >= 30) { sim.EV_HIT } else { 0 }
 }
 
+/// 1 the bathroom, 2 the bedroom, 0 the rest.
+fn room_of(x: i32, y: i32) -> i32 { if x > 250 && y < 127 { 1 } else if x > 225 && y > 160 { 2 } else { 0 } }
+
 /// What the tests do: run to the nearest whole thing and use it.
 pub fn bot(st: [i32]) -> u32 {
     let best: i32 = 9999
@@ -531,10 +660,10 @@ pub fn bot(st: [i32]) -> u32 {
     let gy: i32 = 0
     if st[sim.ACT] != 0 { return 4 }
     if st[TARGET] > 0 && st[sim.TICK] % 20 == 0 { return 12 }
-    for k: u64 in 0..22 {
+    for k: u64 in 0..25 {
         if WORTH[k] > 0 && st[slot(k.to_i32())] == 0 {
             let dx = HX + X_OF[k] - st[town.X] / 256
-            let dy = HY + Y_OF[k] + 30 - st[town.Y] / 256
+            let dy = HY + Y_OF[k] + (if k == 2 { -26 } else if Y_OF[k] > 150 && k != 0 { 0 } else if k == 0 { 0 } else { RY_OF[k] + 8 }) - st[town.Y] / 256
             let d = town.dist(dx, dy) + (st[sim.TICK] / 200 * 37 + k.to_i32() * 53) % 200
             if d < best {
                 best = d
@@ -542,6 +671,18 @@ pub fn bot(st: [i32]) -> u32 {
                 gy = dy
             }
         }
+    }
+    // from room to room through the gaps in the walls
+    let x = st[town.X] / 256 - HX
+    let y = st[town.Y] / 256 - HY
+    let here = room_of(x, y)
+    let there = room_of(x + gx, y + gy)
+    if here != there {
+        let inside = here == 1 || (there == 1 && sim.abs(x - 274) < 12 && y < 150)
+        let wx: i32 = if here == 1 || there == 1 { 274 } else { 240 }
+        let wy: i32 = if here == 1 { if sim.abs(x - 274) < 12 { 150 } else { 108 } } else if inside { 100 } else if there == 1 { 144 } else { 150 }
+        gx = wx - x
+        gy = wy - y
     }
     let sx = gx - gy
     let sy = (gx + gy) * 2 / 3
@@ -574,8 +715,8 @@ test "the house comes apart, and then she is back" {
 test "a bitten can sprays floor, walls and dog" {
     let st: Vec<i32> = Vec.filled(sim.SIZE, 0)
     game.start_home(mut st, 5, 300)
-    st[town.X] = (HX + 300) * 256
-    st[town.Y] = (HY + 70) * 256
+    st[town.X] = (HX + 316) * 256
+    st[town.Y] = (HY + 56) * 256
     let _ = game.step(mut st, 12)
     assert st[DOING] == FOAM + 1 || st[DOING] == VANITY + 1
     st[DOING] = FOAM + 1

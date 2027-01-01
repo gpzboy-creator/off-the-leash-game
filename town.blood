@@ -80,11 +80,12 @@ pub const OSOAK: u64 = 1855   // 0 to 100, how wet she is
 pub const OMUD: u64 = 1856    // and how muddy
 pub const DODGE: u64 = 1857   // frames left of walking around something, below 0 on the other side
 const TOSS_LEN: i32 = 44
-pub const RAID_LEN: i32 = 172   // a bin: up with the front paws, rock it, down it comes, eat
+pub const RAID_LEN: i32 = 268   // a bin: up with the front paws, rock it, down it comes, eat
 pub const RAID_TIP: i32 = 44    // it starts to fall towards the dog, who jumps back
 pub const RAID_CRASH: i32 = 56  // and lies there with its mouth open
 pub const RAID_IN: i32 = 70     // the dog crawls in
-pub const RAID_OUT: i32 = 134   // and comes out with its mouth full
+pub const RAID_BACK: i32 = 160  // it backs out again
+pub const RAID_OUT: i32 = 196   // and comes out with its mouth full
 // tied to a table while she buys coffee
 pub const COFFEE: u64 = 1860   // 0 not yet, 1 on the way to a table, 2 tying, 3 to the cart, 4 ordering, 5 she has seen it
 pub const COFFEE_T: u64 = 1861 // frames in this stage
@@ -2294,9 +2295,7 @@ fn mischief(mut st: [i32], held: bool) -> u32 {
     let fallen = raid && st[sim.ACT_T] >= RAID_CRASH
     // the bin comes down where the dog stood
     let now = st[sim.ACT_T]
-    let off: i32 = if raid && now >= RAID_IN && now < RAID_OUT {
-        -18
-    } else if raid && now >= RAID_TIP {
+    let off: i32 = if raid && now >= RAID_TIP {
         -46
     } else if act == sim.PEE {
         wide(st[e])
@@ -2341,7 +2340,7 @@ fn mischief(mut st: [i32], held: bool) -> u32 {
         // only the tail is outside, and garbage comes flying past it
         ev = if t % 18 == 0 { sim.EV_CHOMP } else { sim.EV_RUSTLE }
         let color = 5 + sim.roll(mut st, 4)
-        burst(mut st, 4, x - 14 * st[FACE], y + 14 * st[FACE], 14, 800, 420, color)
+        if t > RAID_IN + 30 { burst(mut st, 5, x - 14 * st[FACE], y + 14 * st[FACE], 14, 900, 460, color) }
         st[sim.DIRT] = std.num.min(st[sim.DIRT] + 4, 100)
     } else if t % 12 == 0 {
         sim.points(mut st, 10)
@@ -4006,7 +4005,7 @@ test "a raided bin falls to the dog and stays down" {
     assert all & sim.EV_SMASH != 0
     assert st[PROPS + 3] == 1 && st[PROPS + 4] == 1
     // in it goes, and comes out chewing; it counts
-    for _i: u64 in 0..70 { let _ = step(mut st, 0) }
+    for _i: u64 in 0..150 { let _ = step(mut st, 0) }
     assert st[sim.ACT] == 0 && st[sim.N_BINS] == 1
 }
 

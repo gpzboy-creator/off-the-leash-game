@@ -5,14 +5,17 @@ from PIL import Image
 from scipy import ndimage
 D=os.path.dirname(os.path.abspath(__file__))+'/pixellab/park/'
 BIGGER={'car_red_b':1.24,'car_taxi_b':1.16,'car_van_b':1.12}   # as long as from the front
-def main_part(a):
+def main_part(a,all=False):
     lab,k=ndimage.label(a[...,3]>127,np.ones((3,3)))
     if k>1: a[lab!=np.argmax(np.bincount(lab[lab>0]))]=0
     a[a[...,3]<=127]=0; return a
 def load(n):
     im=Image.open(D+n+'.png').convert('RGBA')
     if n in BIGGER: im=im.resize((round(im.width*BIGGER[n]),round(im.height*BIGGER[n])),0)
-    return main_part(np.array(im).copy())
+    
+    a=np.array(im).copy()
+    if 'binin' in n: a[a[...,3]<=127]=0; return a
+    return main_part(a)
 def no_shadow(a):   # a shadow that came with the picture
     r,g,b=[a[...,i].astype(int) for i in range(3)]; ys=np.nonzero(a[...,3])[0].max(); Y=np.mgrid[:a.shape[0],:a.shape[1]][0]
     q=(Y>ys-16)&(abs(r-g)<22)&(b-r<46)&(b>=r)&(r>62)&(r<140); a[q]=0; return main_part(a)
@@ -23,16 +26,18 @@ def recolor(a):     # the same child's friend: fair hair, green shirt
 S=[('RED',[load('car_red_f'),load('car_red_b')]),('TAXI',[no_shadow(load('car_taxi_f')),load('car_taxi_b')]),('VAN',[load('car_van_f'),load('car_van_b')]),
 ('WARDEN',[load(f'warden_{m}_{k}') for m in('walk_se','walk_ne','angry') for k in range(9)]),('CAT',[load(f'cat_{m}_{k}') for m in('idle','swipe','run') for k in range(9)])]
 K=[load(f'kid_run_se_{k}') for k in range(9)]+[load(f'kid_run_ne_{k}') for k in(1,2,3)]+[load('kid_sit')]
+S+=[('RAID_BROWN',[load(f'brown_binin_{k}') for k in range(9)]),('RAID_BLACK',[load(f'black_binin_{k}') for k in range(9)])]
 S+=[('KID',K),('FRIEND',[recolor(a) for a in K]),('GIRL',[load('kid2_sit')])]
 pal=[0];data=[];meta=[];first=[]
 for n,fr in S:
-    first.append((n,len(meta))); px=np.vstack([f[f[...,3]>0][:,:3] for f in fr]); q=Image.fromarray(px[None]).quantize(28,method=Image.Quantize.MEDIANCUT,kmeans=3); p=np.array(q.getpalette()[:84]).reshape(-1,3); base=len(pal)-1; pal+=[int(r)<<16|int(g)<<8|int(b) for r,g,b in p]
+    first.append((n,len(meta))); px=np.vstack([f[f[...,3]>0][:,:3] for f in fr]); q=Image.fromarray(px[None]).quantize(40 if n.startswith('RAID') else 28,method=Image.Quantize.MEDIANCUT,kmeans=3); p=np.array(q.getpalette()[:120 if n.startswith('RAID') else 84]).reshape(-1,3); base=len(pal)-1; pal+=[int(r)<<16|int(g)<<8|int(b) for r,g,b in p]
     anim=len(fr)>3
     for i,f in enumerate(fr):
         ys,xs=np.nonzero(f[...,3]); y0,y1,x0,x1=ys.min(),ys.max()+1,xs.min(),xs.max()+1
         # animations keep the middle and the floor of their canvas
         if anim and f.shape[0]>=64: g=fr[i//9*9] if n in('WARDEN','CAT') else fr[0]; gy,gx=np.nonzero(g[...,3]); cx=(gx.min()+gx.max()+1)//2; fy=gy.max()+1
         else: cx=(x0+x1)//2; fy=y1-(13 if n in('RED','TAXI','VAN') else 0)
+        if n.startswith('RAID'): cx,fy=79,55   # where the bin stands
         c=f[y0:y1,x0:x1]; k=((c[...,None,:3].astype(int)-p)**2).sum(-1).argmin(-1)+1; k[c[...,3]==0]=0
         meta.append((x0-cx,y0-fy,x1-x0,y1-y0,len(data),base)); data+=k.reshape(-1).tolist()
 while len(data)%8: data.append(0)

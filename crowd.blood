@@ -5,7 +5,7 @@ namespace crowd
 priv fn byte(i: i32) -> i32 { ((lively.PIX[(i >> 3).to_u64()] >> ((i & 7) * 8).to_u64()) & 255).to_i32() }
 
 /// Frame `f` with its foot at x, y; `flip` turns it to look left.
-fn show(mut px: [u32], w: i32, f: i32, x: i32, y: i32, flip: bool) {
+pub fn show(mut px: [u32], w: i32, f: i32, x: i32, y: i32, flip: bool) {
     let n = f.to_u64()
     let iw = lively.W[n]
     let left: i32 = if flip { x - lively.X[n] - iw } else { x + lively.X[n] }

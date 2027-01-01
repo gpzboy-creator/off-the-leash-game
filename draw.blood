@@ -601,6 +601,7 @@ fn move_frame(st: [i32]) -> i32 {
     }
     // on its back, all four in the air
     if st[sim.SCENE] == game.TOWN && st[danger.OUCH_T] > 0 && moves.AT[(d * moves.MOVES + moves.ROLL).to_u64()] >= 0 { return moves.AT[(d * moves.MOVES + moves.ROLL).to_u64()] + 2 + st[sim.TICK] / 4 % 4 }
+    if st[sim.SCENE] == game.HOME && st[home.DOING] == home.BATH + 1 && moves.AT[(d * moves.MOVES + moves.SWIM).to_u64()] >= 0 { return moves.AT[(d * moves.MOVES + moves.SWIM).to_u64()] + st[sim.TICK] / 5 % 8 }
     if circling(st) && run < 0 { return -1 }
     let act: i32 = if circling(st) { 0 } else { st[sim.ACT] }
     let at = st[sim.ACT_T]
@@ -615,7 +616,7 @@ fn move_frame(st: [i32]) -> i32 {
     } else if act == sim.BURY {
         if at > town.LOOK_OUT && at < town.SCOOP { moves.DIG } else { moves.GOBBLE }
     } else if feeding(act) {
-        if raid && at < town.RAID_CRASH { moves.CLIMB } else if raid && at >= town.RAID_OUT { moves.CHEW } else { moves.GOBBLE }
+        if raid && at < town.RAID_CRASH { moves.CLIMB } else if raid && at >= town.RAID_OUT && st[sim.SCENE] == game.HOME { moves.CHEW } else { moves.GOBBLE }
     } else if act == sim.SHAKE { moves.SHAKE } else if act == sim.WALLOW { moves.ROLL } else if act == sim.POOP { if at <= town.SNIFF { moves.GOBBLE } else { moves.POOP } } else if act == sim.PEE { moves.PEE } else { -1 }
     if trick >= 0 {
         let first = moves.AT[(d * moves.MOVES + trick).to_u64()]

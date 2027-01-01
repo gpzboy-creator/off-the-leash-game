@@ -794,8 +794,20 @@ fn upright(st: [i32], mut px: [u32], w: i32, e: u64, x: i32, y: i32) {
             // it lies with its mouth to whoever threw it over
             let inside_it = st[sim.ACT] == sim.EAT && st[sim.ACT_E].to_u64() == e && st[sim.ACT_T] >= town.RAID_IN && st[sim.ACT_T] < town.RAID_OUT
             // it rocks while somebody is busy in there
-            let rock: i32 = if inside_it { draw.wave(st[sim.TICK] * 31) / 110 } else { 0 }
-            show_way(mut px, w, id, x + rock, y - sim.abs(rock) / 2, false, variant < 0)
+            let t = st[sim.ACT_T]
+            let rummages = inside_it && t >= town.RAID_IN + 40 && t < town.RAID_BACK
+            let rock: i32 = if rummages { draw.wave(st[sim.TICK] * 31) / 110 } else { 0 }
+            let heap = !(st[sim.ACT] == sim.EAT && st[sim.ACT_E].to_u64() == e && t < town.RAID_BACK + 10)
+            let side: i32 = if variant < 0 { 1 } else { -1 }
+            if inside_it {
+                // bin and dog in one picture: in it goes, head first, and out again backward
+                let first: i32 = if st[sim.SKIN] == 0 { lively.RAID_BROWN } else { lively.RAID_BLACK }
+                let k: i32 = if t < town.RAID_IN + 40 { 1 + (t - town.RAID_IN) / 7 } else if rummages { 6 + t / 5 % 2 } else { 5 - (t - town.RAID_BACK) / 8 }
+                draw.made_of(mut px, 25, y)
+                crowd.show(mut px, w, first + sim.clamp(k, 1, 7), x + rock, y - sim.abs(rock) / 2, variant < 0)
+            } else { show_way(mut px, w, id, x, y, false, variant < 0) }
+            // what it brought out lies in front
+            if heap { show_way(mut px, w, scenery.LITTER, x + side * 30, y + 15, false, variant < 0) }
         } else if kind == town.BED && variant >= 8 {
             show_way(mut px, w, id, x, y, false, true)
         } else if kind == sim.BIN && st[sim.ACT] == sim.EAT && st[sim.ACT_E].to_u64() == e && st[sim.ACT_T] > 8 {
@@ -830,6 +842,8 @@ fn in_bush(st: [i32], e: u64) -> bool { st[town.HIDDEN] == 1 && sim.abs(st[e + 1
 pub fn dog(st: [i32], mut px: [u32], w: i32, x: i32, y: i32) {
     // in the bush only the eyes show
     if st[town.HIDDEN] == 1 && st[town.HOP_T] == 0 { return }
+    // inside the bin it is part of that picture
+    if st[sim.SCENE] == game.TOWN && st[sim.ACT] == sim.EAT && st[sim.ACT_T] >= town.RAID_IN && st[sim.ACT_T] < town.RAID_OUT && st[st[sim.ACT_E].to_u64()] == sim.BIN { return }
     let t = st[sim.TICK]
     // it flickers while nothing can touch it
     if st[sim.SCENE] == game.TOWN && st[danger.SHIELD] > 0 && st[danger.OUCH_T] == 0 && t / 4 % 3 == 0 { return }
@@ -869,7 +883,7 @@ pub fn dog(st: [i32], mut px: [u32], w: i32, x: i32, y: i32) {
     }
     // how far along the mischief is
     let full = town.length_of(st[sim.ACT])
-    if full > 0 && st[sim.ACT_T] > 0 {
+    if full > 0 && st[sim.SCENE] != game.HOME && st[sim.ACT_T] > 0 {
         let up: i32 = if st[sim.ACT] == sim.EAT { 66 } else { 52 }
         draw.rect(mut px, p, x - 17, G - up, 34, 7, draw.rgb(0x1d2f3a))
         draw.rect(mut px, p, x - 15, G - up + 2, 30 * st[sim.ACT_T] / full, 3, draw.rgb(0xffcf3f))

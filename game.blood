@@ -34,12 +34,14 @@ pub fn start_home(mut st: [i32], seed: u32, view: i32) {
 pub fn walk(mut st: [i32], seed: u32) {
     let score = st[sim.SCORE]
     let foam = st[town.FOAMY]
+    let wet = st[town.SOAK]
     let tired = st[home.MESS] >= 60
     let skin = st[sim.SKIN]
     start(mut st, seed, st[town.VIEW_W])
     st[sim.SKIN] = skin
     st[sim.SCORE] = score
     st[town.FOAMY] = foam
+    st[town.SOAK] = wet
     st[town.TIRED] = if tired { 1 } else { 0 }
 }
 
