@@ -33,7 +33,7 @@ pub const CHASES: i32 = 3
 pub const WRITES: i32 = 4      // a ticket
 const SEES: i32 = 104
 
-// cats: 1 for there, x, y, mode, timer, 1 or -1 for right or left, goal x, y
+// cats: 1 for there, x, y, mode, timer, 1 or -1 for right or left, goal x, y, 1 after a bark
 pub const CATS: u64 = 9100
 pub const CAT_W: u64 = 10
 pub const CAT_N: u64 = 4
@@ -309,6 +309,21 @@ fn cats(mut st: [i32]) -> u32 {
                     st[c + 7] = places[k * 2 + 1]
                 }
             }
+            // best of all under a tree, and a tree that the dog has marked gets a guard
+            for k: u64 in 0..town.PROP_N {
+                let e = town.PROPS + k * town.PROP_W
+                if st[e] == town.TREE && (st[e + 1] < town.STREET_A) == (st[c + 1] < town.STREET_A) {
+                    let far = town.dist(st[e + 1] - st[town.X] / 256, st[e + 2] - st[town.Y] / 256)
+                    let way = town.dist(st[e + 1] - st[c + 1], st[e + 2] - st[c + 2])
+                    let good = std.num.min(far, 260) * 2 - way + (if st[e + 7] == 1 { 190 } else { -40 })
+                    if good > best && far > 110 {
+                        best = good
+                        st[c + 6] = st[e + 1] + 17
+                        st[c + 7] = st[e + 2] + 13
+                    }
+                }
+            }
+            st[c + 8] = 1
             st[c + 3] = RUNS
             st[c + 4] = 0
             st[SCARED] = st[SCARED] + 1

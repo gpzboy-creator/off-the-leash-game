@@ -156,6 +156,8 @@ test "chaos, love, a chase, a win and the next neighborhood" {
     for seed: u32 in 1..14 {
         let st: Vec<i32> = Vec.filled(sim.SIZE, 0)
         start(mut st, seed * 911, 300)
+        // most of them go straight on to her; the others win the park first
+        if seed % 4 != 0 { st[town.TURF] = 3 }
         let i: i32 = 0
         while i < 40000 && st[sim.ROUND] < 3 {
             let input = bot(st, true)
@@ -167,6 +169,22 @@ test "chaos, love, a chase, a win and the next neighborhood" {
         wins += st[sim.N_LOVES]
     }
     assert wins > 5
+}
+
+test "a dog that plays on closes the park" {
+    let won: i32 = 0
+    for seed: u32 in 1..7 {
+        let st: Vec<i32> = Vec.filled(sim.SIZE, 0)
+        start(mut st, seed * 131, 300)
+        let i: i32 = 0
+        while i < 24000 && st[town.TURF] < 2 {
+            let input = bot(st, true)
+            let _ = step(mut st, input)
+            i += 1
+        }
+        if st[town.TURF] == 2 { won += 1 }
+    }
+    assert won > 2
 }
 
 test "every scene paints every pixel" {

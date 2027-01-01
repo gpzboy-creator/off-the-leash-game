@@ -17,6 +17,7 @@ test "every mischief can be done, and none blocks the dog for good" {
     let done: [i32; 8] = [0i32; 8]
     for seed: u32 in 1..34 {
         let st = fresh(seed * 7717)
+        st[TURF] = 3
         for i: u64 in 0..5400 {
             // keep the owner and love out of it
             st[CHAOS] = 0
@@ -27,7 +28,8 @@ test "every mischief can be done, and none blocks the dog for good" {
         }
         for k: i32 in 0i32..8 { done[k.to_u64()] = done[k.to_u64()] + st[counter(k)] }
     }
-    for k: u64 in 0..8 { assert done[k] > 5 }
+    // the picnics come last on its way, so few of them are enough
+    for k: u64 in 0..8 { assert done[k] > 2 }
 }
 
 test "standing in her view starts the hunt, a bush hides the dog" {
@@ -770,4 +772,69 @@ test "finishing the three errands pays and brings new ones" {
     assert ev & sim.EV_TASK != 0
     assert st[sim.SCORE] == score + 700
     assert st[TASKS + 2] == 0
+}
+
+test "the duel: one rival with land of his own, and whoever closes more has won" {
+    let st = fresh(5)
+    st[LEASH] = 0
+    st[OX] = 60 * 256
+    duel(mut st)
+    assert st[TURF] == 1
+    assert st[PAIRS] != 0
+    let his: i32 = 0
+    for n: u64 in 0..PROP_N { if st[PROPS + n * PROP_W + 7] == 2 { his += 1 } }
+    assert his == 3
+    for _i: u64 in 0..900 { let _ = step(mut st, 0) }
+    // the other one is not here yet, and neither is she
+    assert st[PAIRS + PAIR_W] == 0
+    assert st[HERE] == 0
+    assert st[TURF] == 1
+    // enough, but less than he has
+    st[AREA] = TURF_WANTED
+    st[AREA + 1] = TURF_WANTED + 1
+    let _ = turf(mut st)
+    assert st[TURF] == 1
+    assert st[CROWED] == 1
+    st[AREA] = TURF_WANTED + 2
+    let _ = turf(mut st)
+    assert st[TURF] == 2
+    for _i: u64 in 0..FLOOD_LEN.to_u64() + 1 { let _ = turf(mut st) }
+    assert st[TURF] == 3
+    assert area_wanted(st) > TURF_WANTED
+}
+
+test "a cat that the dog has sent there scares a rival away" {
+    let st = fresh(5)
+    clear(mut st)
+    st[LEASH] = 0
+    st[TURF] = 1
+    st[X] = 200 * 256
+    st[Y] = 600 * 256
+    let c = danger.CATS
+    st[c + 1] = 620
+    st[c + 2] = 250
+    st[c + 3] = danger.LICKS
+    st[c + 8] = 1
+    st[PAIRS] = 1
+    st[PAIRS + 1] = 600 * 256
+    st[PAIRS + 2] = 250 * 256
+    let ev = other(mut st, PAIRS, 0)
+    assert ev != 0
+    assert st[PAIRS] == 3
+    assert st[GUARDS] == 1
+    assert st[c + 3] == danger.HISSES
+}
+
+test "nobody leaves the park, not even two that pull each other" {
+    let st = fresh(5)
+    st[LEASH] = 1
+    st[X] = 300 * 256
+    st[Y] = (BOTTOM - 2) * 256
+    st[OX] = 280 * 256
+    st[OY] = (BOTTOM + 40) * 256
+    for _i: u64 in 0..300 {
+        let _ = step(mut st, 4)
+        assert st[Y] <= BOTTOM * 256
+        assert st[OY] <= BOTTOM * 256
+    }
 }

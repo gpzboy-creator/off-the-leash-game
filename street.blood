@@ -151,7 +151,8 @@ fn ground(st: [i32], mut px: [u32], w: i32) {
             if my >= town.LAND_Y {
                 let q = town.land_at(mx, my)
                 if q >= 0 {
-                    let whose = st[town.LAND + q.to_u64()]
+                    let won = town.flooded(st, mx, my)
+                    let whose: i32 = if won { 1 } else { st[town.LAND + q.to_u64()] }
                     if whose != 0 {
                         let u = mx % town.CELL
                         let v = (my - town.LAND_Y) % town.CELL
@@ -179,7 +180,7 @@ const LANDS: [u32; 4] = [0, 0xffd21f, 0x3a86f0, 0xb04cf0]
 
 fn other_land(st: [i32], x: i32, y: i32, whose: i32) -> bool {
     let q = town.land_at(x, y)
-    if q < 0 { true } else { st[town.LAND + q.to_u64()] != whose }
+    if q < 0 { true } else if town.flooded(st, x, y) { whose != 1 } else { st[town.LAND + q.to_u64()] != whose }
 }
 
 /// The map that every dog has in its nose: who marked what. The page shows it while

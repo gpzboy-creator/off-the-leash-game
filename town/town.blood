@@ -310,7 +310,7 @@ pub fn step(mut st: [i32], input: u32) -> u32 {
         st[LEAVES] = st[LEAVES] - 1
         if st[LEAVES] % 4 == 0 { burst(mut st, 1, st[X] / 256, st[Y] / 256, 16, 200, 0, 7) }
     }
-    ev = ev | live(mut st) | romance(mut st) | others(mut st) | danger.step(mut st)
+    ev = ev | live(mut st) | romance(mut st) | others(mut st) | danger.step(mut st) | turf(mut st)
     follow_nose(mut st)
     ev = ev | recover(mut st)
     if st[LEASH] == 1 {
@@ -321,6 +321,7 @@ pub fn step(mut st: [i32], input: u32) -> u32 {
     } else {
         ev = ev | search(mut st) | turn_up(mut st) | trip_over(mut st)
     }
+    fence(mut st)
     ev = ev | soil(mut st) | tally(mut st, was)
     hang(mut st)
     if st[HERE] == 1 && st[sim.MODE] == 0 && st[HOP_T] == 0 && st[HIDDEN] == 0 && dist(st[HX] - st[X] / 256, st[HY] - st[Y] / 256) < 46 {

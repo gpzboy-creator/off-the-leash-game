@@ -34,6 +34,7 @@ img,canvas{image-rendering:pixelated}
 #need img{height:24px;display:block}
 #need b{width:26px;height:26px;border-radius:50%;background:#e6dcc0;display:grid;place-items:center;font-size:16px;font-weight:800}
 #bar{width:128px;height:14px;border-radius:7px;background:#e6dcc0;overflow:hidden}
+#duel{width:128px;display:grid;gap:3px}#duel i{display:block;height:9px;min-width:9px;border-radius:5px;background:#f2b600;transition:width .5s}#duel i+i{height:6px;min-width:6px;background:#3a86f0}
 #fill{height:100%;width:0;border-radius:7px;background:#f0407f}
 #vitals{position:absolute;top:calc(100% + 9px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:var(--cream);border-radius:16px;padding:5px 12px;box-shadow:0 3px 0 #1d2f3a66}
 #lives{display:flex;gap:4px}#lives:empty{display:none}#lives img{height:20px;display:block}#lives .gone{filter:grayscale(1) brightness(1.5);opacity:.45}
@@ -152,7 +153,7 @@ h1{font-size:64px}#card{gap:6px}#intro{max-width:620px;flex-flow:row wrap;justif
 // The game is compiled from Blood: game.blood, town.blood, street.blood and scenery.blood (roaming), sim.blood and draw.blood (the chase), art.blood.
 const WASM="@@WASM@@";
 const N=@@sim.SIZE@@,BAND=@@draw.H@@,TALL=@@draw.TALL@@,MAXW=600,AREA=@@draw.AREA@@,LEN=AREA*2+8; // rows of the chase, and the most of the neighborhood
-const S={rips:@@home.RIPS@@,ripAt:@@home.RIP_AT@@,target:@@town.TARGET@@,stuck:@@town.STUCK@@,stucks:@@town.STUCKS@@,soak:@@town.SOAK@@,
+const S={turf:@@town.TURF@@,wanted:@@town.WANTED@@,taken:@@town.TAKEN@@,retaken:@@town.RETAKEN@@,guards:@@town.GUARDS@@,crowed:@@town.CROWED@@,rips:@@home.RIPS@@,ripAt:@@home.RIP_AT@@,target:@@town.TARGET@@,stuck:@@town.STUCK@@,stucks:@@town.STUCKS@@,soak:@@town.SOAK@@,
   soaked:@@home.SOAKED@@,inIt:@@home.IN_IT@@,lives:@@danger.LIVES@@,hurts:@@danger.HURTS@@,hurtBy:@@danger.HURT_BY@@,bladder:@@danger.BLADDER@@,
   dry:@@danger.DRY@@,drinks:@@danger.DRINKS@@,hugs:@@danger.HUGS@@,honks:@@danger.HONKS@@,warden:@@danger.WARDEN@@,ran:@@danger.SCARED@@,
   tired:@@town.TIRED@@,mess:@@home.MESS@@,left:@@home.LEFT@@,phase:@@home.PHASE@@,phaseT:@@home.PHASE_T@@,aim:@@home.TARGET@@,
@@ -297,15 +298,16 @@ function end(victory){const s=st()[S.score],rec=keep(),pair=st()[S.mate]>0;$('fl
   over=true;playing=false;$('title').textContent=pair?'שידוך כפול!':'ניצחת';$('sub').textContent='בלאגן: '+s.toLocaleString('he')+(rec?', שיא חדש':', שיא: '+best.toLocaleString('he'));
   const v=st(),rows=[['פחים שחיסלת',S.bins],['עצמות שקברת',S.buried],['דברים ששברת',S.smash],['ערוגות שחפרת',S.digs],['פיקניקים שגנבת',S.steals],['כלבות שהשגת',S.loves]].map(([t,i])=>[t,v[i]]);$('report').innerHTML=[['שידוך לבעלים',pair?'♥':'♡'],['פעמים שנתפסת',caught],...rows].map(([t,n])=>`<li><span>${t}</span><b>${n}</b></li>`).join('');
   $('report').hidden=false;$('dogs').hidden=$('side').hidden=true;$('go').textContent=victory?'לשכונה הבאה':'לנסות שוב';show(true);up()}
-// Stages, each with one goal. So far the first; after it the park is free.
-const STAGES=[{name:'לבד בבית',done:'מה קרה פה?!',line:s=>`בלאגן של ${s[S.mess]}%. ${s[S.broken]} דברים נהרסו`,stars:s=>[['חצי בית הפוך',s[S.mess]>=50],['כמעט לא נשאר כלום',s[S.mess]>=80],['קצף גילוח מכל הבקבוקים',s[S.sprays]>1]]},{name:'הטיול',goal:'איך משתחררים?',done:'חופשי!',stars:s=>[['השתחררתם מהרצועה',true],['חבטות שונות, עד שהיא ויתרה',s[S.knockN]>=3-s[S.tired]],['לב אחד לפחות לבעלים',Math.max(s[S.hearts],s[S.hearts+1])>0]]}];
+// Stages, each with one goal. So far three; after them the park is free.
+const STAGES=[{name:'לבד בבית',done:'מה קרה פה?!',line:s=>`בלאגן של ${s[S.mess]}%. ${s[S.broken]} דברים נהרסו`,stars:s=>[['חצי בית הפוך',s[S.mess]>=50],['כמעט לא נשאר כלום',s[S.mess]>=80],['קצף גילוח מכל הבקבוקים',s[S.sprays]>1]]},{name:'הטיול',goal:'איך משתחררים?',done:'חופשי!',stars:s=>[['השתחררתם מהרצועה',true],['חבטות שונות, עד שהיא ויתרה',s[S.knockN]>=3-s[S.tired]],['לב אחד לפחות לבעלים',Math.max(s[S.hearts],s[S.hearts+1])>0]]},
+  {name:'הפארק שלי',done:'הפארק שלך!',stars:s=>[['סגרתם שטח גדול משל הכלב הכחול',true],['לקחתם לו בחזרה שני סימונים',s[S.retaken]>1],['חתול אחד שמר לכם על עץ',s[S.guards]>0]]}];
 let stageNo=0,stageTimer=0,walked=0,sideGame=false,homeBest=0;try{homeBest=+localStorage.getItem('leash-home')||0}catch{}
 function announce(){const a=STAGES[stageNo];if(!a)return;const n=$('stagecard');n.children[0].textContent=sideGame?'כמה שיותר בלאגן':'שלב '+(stageNo+1);n.children[1].textContent=a.name;n.classList.add('on');clearTimeout(stageTimer);stageTimer=setTimeout(()=>n.classList.remove('on'),2300)}
 // Freedom first, the card a moment later.
-function finish(){const a=STAGES[stageNo];if(!a)return;const s=st().slice(),stars=a.stars(s),sec=Math.round(walked/60);stageNo++;clearTimeout(stageTimer);$('stagecard').classList.remove('on');
+function finish(){const a=STAGES[stageNo];if(!a)return;const s=st().slice(),stars=a.stars(s),sec=Math.round(walked/60),wait=scene===HOME?300:stageNo===2?3200:1900;stageNo++;walked=0;clearTimeout(stageTimer);$('stagecard').classList.remove('on');
   stageTimer=setTimeout(()=>{if(!playing)return;rest(false);paused=true;up();$('donetitle').textContent=a.done;$('onward').textContent=sideGame?'עוד פעם':scene===HOME?'יוצאים לטיול':'ממשיכים';$('tomenu').hidden=!sideGame;$('doneline').textContent=a.line?a.line(s)+(sideGame?`. שיא: ${homeBest}%`:''):`שלב ${stageNo}, ${a.name}: ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')} דקות`;
-    $('starlist').innerHTML=stars.map(([t,ok])=>`<li class="${ok?'':'no'}"><img alt="${ok?'כוכב':'בלי כוכב'}" src="${ICON.star}"><span>${t}</span></li>`).join('');$('done').hidden=false;$('onward').focus({preventScroll:true});stars.forEach(([,ok],i)=>ok&&tone(660+i*220,880+i*220,.2,'triangle',.1,.15+i*.2))},scene===HOME?300:1900)}
-function onward(){$('done').hidden=true;paused=false;if(sideGame){start(true);return}if(scene===HOME){toWalk();return}flash('פארק חופשי!',true,1500)}
+    $('starlist').innerHTML=stars.map(([t,ok])=>`<li class="${ok?'':'no'}"><img alt="${ok?'כוכב':'בלי כוכב'}" src="${ICON.star}"><span>${t}</span></li>`).join('');$('done').hidden=false;$('onward').focus({preventScroll:true});stars.forEach(([,ok],i)=>ok&&tone(660+i*220,880+i*220,.2,'triangle',.1,.15+i*.2))},wait)}
+function onward(){$('done').hidden=true;paused=false;if(sideGame){start(true);return}if(scene===HOME){toWalk();return}if(stageNo===2)announce();else flash('פארק חופשי!',true,1500)}
 // Out of the house: the same dog, with the foam still on it.
 function toWalk(){e.leash_walk(sp,N,(Math.random()*2**31)>>>0);prev=SMOOTH.map(i=>st()[i]);stageNo=1;walked=0;was={};needKey='';up()}
 function toMenu(){$('done').hidden=true;paused=false;playing=over=false;fresh();scene=-1;size();$('title').textContent='בלי רצועה';$('report').hidden=true;$('dogs').hidden=$('side').hidden=false;$('sub').textContent='יוצאים לטיול. מי מושך את מי?';$('go').textContent='יאללה';show(true)}
@@ -319,7 +321,7 @@ function smooth(dt){shown++;late+=((dt>.024?1:dt<.018?-.25:0)-late)*.03;if(shown
 function rest(on){if(on&&(!playing||scene===3||!$('done').hidden))return;paused=on;$('rest').hidden=!on;up();if(!on)return;let rows0;const s=st(),w=260,r=new Int32Array(e.memory.buffer,rp,N),town=scene===TOWN||scene===2;$('skip').hidden=scene!==HOME||sideGame;$('map').hidden=!town;
   if(town){r.set(s);r[S.map]=1;r[@@sim.TICK@@]=36;e.leash_draw(rp,N,pp,w*TALL,w);const im=new ImageData(new Uint8ClampedArray(e.memory.buffer,pp,w*60*4).slice(),w,60);$('map').getContext('2d').putImageData(im,0,-2)}
   if(scene===HOME)rows0=[['בלאגן בבית',s[S.mess]+'%'],['דברים שנהרסו',s[S.broken]],['זמן עד שהיא חוזרת',Math.ceil(s[S.left]/60)+' שניות']];else rows0=[];const free=town&&!s[S.leash],rows=[['בלאגן',s[S.score].toLocaleString('he')],['שיא',best.toLocaleString('he')]];
-  if(free)rows.unshift(['השטח שלך',s[S.area]+'% מתוך '+Math.min(@@town.AREA_FIRST@@+s[S.round]*@@town.AREA_MORE@@,@@town.AREA_MOST@@)+'%'],['עצמות קבורות',s[S.buried]+' מתוך '+Math.min(1+s[S.round],4)],...[0,1,2].map(i=>{const[k,n,d]=s.slice(S.tasks+i*3,S.tasks+i*3+3);return[TASK[k],d>=n?'✓':d+' מתוך '+n]}));
+  if(free)rows.unshift(['השטח שלך',s[S.area]+'% מתוך '+s[S.wanted]+'%'],...s[S.turf]===1?[['השטח של הכחול',s[S.area+1]+'%']]:[['עצמות קבורות',s[S.buried]+' מתוך '+Math.min(1+s[S.round],4)]],...(s[S.turf]===1?[]:[0,1,2]).map(i=>{const[k,n,d]=s.slice(S.tasks+i*3,S.tasks+i*3+3);return[TASK[k],d>=n?'✓':d+' מתוך '+n]}));
   rows.unshift(...rows0);$('facts').innerHTML=rows.map(([t,n])=>`<li><span>${t}</span>${n}</li>`).join('');$('back').focus({preventScroll:true})}
 // After a win the game waits; go on with the score in the next neighborhood.
 let goOn=false;
@@ -344,7 +346,9 @@ function think(s,walk,ready){
   if(s[S.here]===1)return['heart','היא פה! לרוץ אליה!'];
   if(s[S.bone])return['bone','איפה קוברים את זה?'];
   if(s[S.here]===2&&s[S.impress]<45)return['heart','מי זאת?!'];
-  const area=s[S.area]/Math.min(@@town.AREA_FIRST@@+s[S.round]*@@town.AREA_MORE@@,@@town.AREA_MOST@@),bones=s[S.buried]/Math.min(1+s[S.round],4);
+  const area=s[S.area]/(s[S.wanted]||12),bones=s[S.buried]/Math.min(1+s[S.round],4);
+  if(s[S.turf]===1){const d=Math.hypot(s[S.x]-s[@@town.PAIRS+1@@],s[S.x+1]-s[@@town.PAIRS+2@@])/256;
+    return s[S.area+1]>s[S.wanted]*.7&&s[S.area+1]>s[S.area]?['drop','הכחול הזה מגזים']:s[@@town.PAIRS@@]===2&&d<220?['drop','היי! זה העץ שלי!']:s[S.area]>s[S.wanted]*.7?['paw','כמעט הכול שלי']:s[S.area]?['drop','ועוד אחד קרוב, ועוד אחד...']:['drop','מי פיפה פה לפניי?!']}
   if(s[@@town.TIME@@]<700)return['','חופש!!!'];
   return area<1&&area<=bones?['drop','הפארק הזה צריך להיות שלי']:bones<1?['bone','מריח פה עצמות...']:area<1?['drop','עוד קצת פיפי']:['paw','שקט פה מדי']}
 function mind(s,r,town,walk,ready){const b=$('bubble'),quiet=!playing||paused||!town||s[S.mode]||s[S.scene]!==TOWN&&s[S.scene]!==HOME||s[S.phase]&&scene===HOME||s[S.chat]||s[S.crash]||$('stagecard').classList.contains('on')||s[S.hidden]||s[S.act]||s[S.scene_t]<70||(!walk&&s[S.mode2]===3)||$('flash').className.includes('on'),t=quiet?'':think(s,walk,ready),key=t?t[1]:'';
@@ -362,10 +366,11 @@ function hud(r){const s=st(),town=scene===TOWN||scene===2,walk=town&&s[S.leash]>
   if(scene===3){score(s[S.scene_t]);return}
   $('badge').style.setProperty('--p',Math.max(0,Math.min(100,p))+'%');const near=home?s[S.left]<720&&!s[S.phase]:walk?false:town?p>25:p>66;if($('badge').classList.contains('near')!==near)$('badge').classList.toggle('near',near);
   const label=home?'כמה זמן נשאר עד שהבעלים חוזרת':walk?'כמה חזק מושכים ברצועה':town?'כמה הבעלים חושדת':'כמה הבעלים קרובה';if($('badge').getAttribute('aria-label')!==label)$('badge').setAttribute('aria-label',label);
-  text('what',home?'בלאגן: '+s[S.mess]+'%':tied?'קשורים לשולחן':walk?'איך משתחררים?':town?s[S.here]===1?'רוצו אליה!':'להרשים אותה':'להשיג אותה');
+  text('what',home?'בלאגן: '+s[S.mess]+'%':tied?'קשורים לשולחן':walk?'איך משתחררים?':town?s[S.turf]===1||s[S.turf]===2?'הפארק שלי':s[S.here]===1?'רוצו אליה!':'להרשים אותה':'להשיג אותה');
   // on the walk every secret shows once it is found; hearts for the owner too
-  const love=Math.max(s[S.hearts],s[S.hearts+1]),key=walk&&!tied?[s[S.peed]>0,s[S.poops]>0,s[S.binned]>0,love,s[S.knockN]].join():'bar';
-  if(key!==needKey){needKey=key;$('need').innerHTML=key==='bar'?'<div id="bar"><div id="fill"></div></div><img alt="" id="end">':[['drop',s[S.peed]],['poop',s[S.poops]],['bin',s[S.binned]]].map(([i,d])=>d?`<img alt="" src="${ICON[i]}">`:'<b>?</b>').join('')+(s[S.knockN]?`<img alt="חבטות שונות" src="${ICON.star}"><b>${s[S.knockN]}</b>`:'')+(love?`<img alt="לב לבעלים" src="${ICON.heart}"><b>${love}</b>`:'')}
+  const love=Math.max(s[S.hearts],s[S.hearts+1]),key=walk&&!tied?[s[S.peed]>0,s[S.poops]>0,s[S.binned]>0,love,s[S.knockN]].join():town&&(s[S.turf]===1||s[S.turf]===2)?'duel':'bar';
+  if(key!==needKey){needKey=key;$('need').innerHTML=key==='duel'?'<div id="duel"><i></i><i></i></div><img alt="" src="'+ICON.drop+'">':key==='bar'?'<div id="bar"><div id="fill"></div></div><img alt="" id="end">':[['drop',s[S.peed]],['poop',s[S.poops]],['bin',s[S.binned]]].map(([i,d])=>d?`<img alt="" src="${ICON[i]}">`:'<b>?</b>').join('')+(s[S.knockN]?`<img alt="חבטות שונות" src="${ICON.star}"><b>${s[S.knockN]}</b>`:'')+(love?`<img alt="לב לבעלים" src="${ICON.heart}"><b>${love}</b>`:'')}
+  if(key==='duel')[0,1].forEach(i=>{const w=Math.min(100,100*s[S.area+i]/(s[S.wanted]||12))+'%',n=$('duel').children[i];if(n.style.width!==w)n.style.width=w});
   if(key==='bar'){const w=home?s[S.mess]:tied?s[S.fray]:town?s[S.impress]:100-100*s[S.lead]/(s[S.leadMax]||1);$('fill').style.width=w+'%';const i=ICON[tied||home?'paw':'heart'];if($('end').src!==i)$('end').src=i}
   const thing=home&&!jumps(s)?THINGS[(s[S.doing]||s[S.aim])-1]:0;if(thing){const a=$('act');if(a.dataset.k!==thing[1]+thing[0]){a.dataset.k=thing[1]+thing[0];a.children[0].src=ICON[thing[1]];a.children[1].textContent=thing[0];a.classList.add('on');a.children[2].textContent='רווח'}return}
   const j=jumps(s),k=j?0:s[S.act]||s[S.ctx]||4,on=k!==4,a=$('act'),tk=town&&k===6?s[s[s[S.act]?@@sim.ACT_E@@:S.target]]:0,al=tk===@@town.BASKET@@?['להציץ','bin']:tk===@@town.BAG@@?['לקרוע','paw']:tk===@@town.SCRAP@@?['לזלול','food']:0;if(al){if(a.dataset.k!==al[0]){a.dataset.k=al[0];a.children[0].src=ICON[al[1]];a.children[1].textContent=al[0];a.classList.add('on');a.children[2].textContent='רווח'}}else if(a.dataset.k!=k+'/'+scene){a.dataset.k=k+'/'+scene;a.children[0].src=ICON[ACTI[k]];a.children[1].textContent=ACT[k];a.classList.toggle('on',on);a.children[2].textContent=scene===CHASE?'↓':'רווח'}
@@ -383,7 +388,9 @@ function tick(t){requestAnimationFrame(tick);let dt=Math.min(t-last,80);last=t;
       if(q[S.hurts]>(was.hurts||0)){const b=q[S.hurtBy];flash(['','ביפ ביפ!!','דו״ח!','חחחששש!'][b],false,1200);if(b===1){tone(415,410,.3,'square',.09);tone(520,515,.3,'square',.09)}if(b===3){psh(.25);tone(900,420,.22,'sawtooth',.07)}const g0=$('stage');g0.classList.remove('hit');void g0.offsetWidth;g0.classList.add('hit');navigator.vibrate?.(60)}was.hurts=q[S.hurts];
       if(q[S.honks]>(was.honks||0))[0,.17].forEach(a=>{tone(415,412,.12,'square',.05,a);tone(523,520,.12,'square',.05,a)});was.honks=q[S.honks];if(q[S.warden]===2&&was.warden!==2)for(let i=0;i<7;i++)tone(i%2?2500:2150,i%2?2150:2500,.06,'sine',.1,i*.055);was.warden=q[S.warden];if(q[S.ran]>(was.ran||0))tone(520,1150,.28,'sawtooth',.05);was.ran=q[S.ran];
       news('stucks','מי כיבה את האור?!',false);news('hugs','איזה כלב טוב!',true);news('dry','נגמר הפיפי!',false);news('nope','לא פה!!',false);news('bonus','בונוס! אף אחד לא ראה',true);news('closed','סגרת שטח!',true);news('found','עצם!',true);news('buried','נקבר בסוד',true);was.buried=q[S.buried];news('stolen','גנבו לך עצם!',false);news('again','את זה כבר ניסינו...',false);if(q[S.floor]&&!was.floor)flash('הופה!',false,900);was.floor=q[S.floor];
-      if(q[S.leash]&&stageNo<STAGES.length)walked++;
+      if(stageNo===1?q[S.leash]:stageNo===2)walked++;
+      if(q[S.turf]===2&&stageNo===2){flash('כל הפארק שלי!',true,1900);[523,659,784,1047,1319].forEach((f,i)=>tone(f,f,.22,'triangle',.11,i*.12));finish()}
+      if(q[S.turf]===1){news('taken','הוא סימן לך על העץ!',false);news('retaken','שלי. שלי. שלי.',true);news('guards','חתול שמירה!',true);news('crowed','הוא בטוח שהוא ניצח',false)}
       if(q[S.knockC]>(was.knock||0)){const k=q[S.knockK];flash({1:'בוֹנק!',2:'פח על הראש!',4:'הופפפה!',8:'עציץ!'}[k]||'בוֹנק!',false,1000);tone(k===2?320:180,60,.22,'square',.12);if(k===2)[0,1,2].forEach(i=>tone(740-i*90,720-i*90,.18,'triangle',.08,.1+i*.09))}was.knock=q[S.knockC];
       const cr=q[S.crash],h=Math.max(q[S.hearts],q[S.hearts+1]);if(cr>wasCrash){flash(h>2?'זו אהבה!':h>1?'שוב אתה?!':'אוי, סליחה!',true,1700);[523,659,784,1047].slice(0,h+1).forEach((f,i)=>tone(f,f,.2,'triangle',.1,.5+i*.14))}wasCrash=cr}if(ev&0x8000000){flash(st()[S.knockN]>2?'היא ויתרה!':'הרצועה נקרעה!',false,1500);finish()}else if(ev&128);else if(ev&0x100000)flash('ראתה אותך!',false,900);else if(ev&0x2000000)flash(st()[S.here]===1?'הרשמת אותה!':'היא הריחה משהו',true,1300);else if(ev&0x400000)flash('משימה הושלמה',true,900);
       if(st()[S.scene]!==3)goOn=false;else if(st()[S.scene_t]>=FILM&&!goOn)end(true);if(ev&128){caught++;flash(st()[S.lives]?'נתפסת!':'חוזרים לרצועה!',false,1700);keep()}}else if(!over&&st()[S.mode])fresh()}

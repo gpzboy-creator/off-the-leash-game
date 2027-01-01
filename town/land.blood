@@ -24,8 +24,11 @@ fn find_spot(st: [i32]) -> i32 {
 /// A mark on a post. It claims the ground around it, and with every two other marks
 /// of the same dog nearby it closes the area between them, whoever had it before.
 fn claim(mut st: [i32], e: u64, who: i32) -> u32 {
+    let whose = st[e + 7]
     st[e + 7] = who
     if !is_post(st[e]) { return 0 }
+    if whose == 1 && who > 1 { st[TAKEN] = st[TAKEN] + 1 }
+    if whose > 1 && who == 1 { st[RETAKEN] = st[RETAKEN] + 1 }
     let ax = st[e + 1]
     let ay = st[e + 2]
     let near: [i32; 24] = [0i32; 24]
@@ -86,9 +89,6 @@ fn count_marks(mut st: [i32]) {
     for i: u64 in 0..3 { st[AREA + i] = sums[i + 1] * 100 / (LAND_W * LAND_H) }
 }
 
-/// How much of the park the dog must own to impress her, in percent.
-pub fn area_wanted(st: [i32]) -> i32 { std.num.min(AREA_FIRST + st[sim.ROUND] * AREA_MORE, AREA_MOST) }
-
 /// A scare: the dog bolts, and whoever holds the leash learns to fly.
 fn scare(mut st: [i32], b: u64) -> u32 {
     st[b] = 3
@@ -128,6 +128,8 @@ fn others(mut st: [i32]) -> u32 {
 
 fn other(mut st: [i32], b: u64, i: i32) -> u32 {
     let who = i + 2
+    // the first walk is ours alone, and the first duel is against one
+    if st[sim.ROUND] == 1 && st[b] == 0 && ((st[TURF] == 0 && st[LEASH] != 0) || (i == 1 && (st[TURF] == 1 || st[TURF] == 2))) { return 0 }
     if st[b] == 0 {
         st[b + 5] = st[b + 5] + 1
         if st[b + 5] < 200 + i * 500 { return 0 }
@@ -145,6 +147,12 @@ fn other(mut st: [i32], b: u64, i: i32) -> u32 {
     let near = dist(dx, dy)
     let woof = st[sim.ACT] == sim.BARK && st[sim.ACT_T] == sim.WOOF_1 && near < 130
     if st[b] != 3 && st[HIDDEN] == 0 && (woof || (near < 20 && st[LEASH] == 0 && dist(st[VX], st[VY]) > 300)) { return scare(mut st, b) }
+    if st[b] == 1 || st[b] == 2 {
+        // fair is fair: no marks while the dog is tied
+        if st[TURF] == 1 && st[LEASH] != 0 { return 0 }
+        let hiss = meets_cat(mut st, b)
+        if hiss != 0 { return hiss }
+    }
     let gx: i32 = 0
     let gy: i32 = 0
     let pace: i32 = 175 + i * 30 + std.num.min(st[sim.ROUND], 6) * 8
@@ -185,7 +193,7 @@ fn other(mut st: [i32], b: u64, i: i32) -> u32 {
         if st[b + 5] > 0 { return 0 }
         let _ = claim(mut st, g, who)
         st[b] = 4
-        st[b + 5] = 200 + sim.roll(mut st, 120)
+        st[b + 5] = (if st[TURF] == 1 { 70 } else { 200 }) + sim.roll(mut st, 120)
         st[b + 6] = 0
         return sim.EV_PEE
     } else {
@@ -200,7 +208,7 @@ fn other(mut st: [i32], b: u64, i: i32) -> u32 {
                     st[b + 6] = e.to_i32()
                 }
                 if is_post(st[e]) && st[e + 7] != who {
-                    let d = dist(st[e + 1] - rx, st[e + 2] - ry) + sim.roll(mut st, 90)
+                    let d = dist(st[e + 1] - rx, st[e + 2] - ry) + sim.roll(mut st, 90) + (if st[b + 12] == 1 && cat_near(st, st[e + 1], st[e + 2]) { 320 } else { 0 }) - (if st[TURF] == 1 { pull(st, e, who) } else { 0 })
                     // not the one that the other is after
                     let taken = st[PAIRS + 6] == e.to_i32() || st[PAIRS + PAIR_W + 6] == e.to_i32()
                     if d < best && !taken {

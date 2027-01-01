@@ -60,8 +60,10 @@ pub fn bot(st: [i32], shy: bool) -> u32 {
             let risk: i32 = if st[LEASH] == 1 { if is_post(kind) { 0 } else { 5000 } } else if shy { std.num.max(260 - dist(st[e + 1] - st[OX] / 256, st[e + 2] - st[OY] / 256), 0) * 4 } else { 0 }
             // what she still wants comes first
             let done: i32 = if is_post(kind) { if st[AREA] >= area_wanted(st) { 900 } else { 0 } } else if kind == BONE_AT { -200 } else if st[CHAOS] >= 100 && (st[BURIED] >= bones_wanted(st) || use_of(kind) == 0) { 900 } else { 0 }
-            if d + risk + done < best {
-                best = d + risk + done
+            // one thing at a time: in a duel only the ground counts
+            let aside: i32 = if st[TURF] == 1 && !is_post(kind) { 400 } else { 0 }
+            if d + risk + done + aside < best {
+                best = d + risk + done + aside
                 gx = st[e + 1] - x
                 gy = st[e + 2] - y
             }

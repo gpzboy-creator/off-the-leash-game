@@ -676,6 +676,13 @@ fn plow(mut st: [i32], a: u64) -> u32 {
     ev
 }
 
+/// The park ends here, also for two that pull each other.
+fn fence(mut st: [i32]) {
+    if st[sim.MODE] != 0 { return }
+    for at: u64 in [X, OX] { st[at] = sim.clamp(st[at], 25 * 256, (WW - 25) * 256) }
+    for at: u64 in [Y, OY] { st[at] = sim.clamp(st[at], (TOP + 1) * 256, (BOTTOM - 1) * 256) }
+}
+
 /// Caught is not the end: back on the leash, and the walk starts again. She keeps
 /// what she felt, the other dog forgets a little.
 pub fn on_the_leash_again(mut st: [i32]) {
@@ -708,6 +715,7 @@ fn snap(mut st: [i32]) {
     burst(mut st, 14, mx, my, 22, 1400, 500, 6)
     splash_up(mut st, 1, mx, my, 22)
     st[LEASH] = 0
+    if st[sim.ROUND] == 1 && st[TURF] == 0 { duel(mut st) }
     // first some freedom
     st[danger.WARDEN + 8] = 1100
     st[LOOP] = 0

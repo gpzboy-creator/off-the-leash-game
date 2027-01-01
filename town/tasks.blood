@@ -62,6 +62,8 @@ fn tally(mut st: [i32], was: [i32; 8]) -> u32 {
 
 /// The first mark makes her curious. With enough marks and chaos she is impressed.
 fn turn_up(mut st: [i32]) -> u32 {
+    // first things first
+    if st[TURF] == 1 || st[TURF] == 2 { return 0 }
     let wanted = area_wanted(st)
     st[IMPRESS] = std.num.min(st[CHAOS], 100) / 5 + std.num.min(st[AREA] * 55 / wanted, 55) + std.num.min(st[BURIED] * 25 / bones_wanted(st), 25)
     if st[HERE] == 2 && st[IMPRESS] >= 100 {
