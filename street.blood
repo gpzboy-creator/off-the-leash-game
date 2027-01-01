@@ -1319,9 +1319,10 @@ pub fn frame(st: [i32], mut px: [u32], w: i32) {
     }
     // an arrow over what the button would use
     let target = st[town.TARGET]
-    if target != 0 && st[sim.ACT] == 0 {
+    let over: i32 = if target != 0 { picture(st[target.to_u64()], 0, st[target.to_u64() + 4]) } else { -1 }
+    if over >= 0 && st[sim.ACT] == 0 {
         let e = target.to_u64()
-        let id = picture(st[e], 0, st[e + 4])
+        let id = over
         let tx = town.screen_x(st, st[e + 1] * 256, st[e + 2] * 256)
         // on a tree it points at the trunk
         let tall: i32 = if st[e] == town.TREE { 34 } else { scenery.AY[id.to_u64()] }

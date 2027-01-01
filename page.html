@@ -359,7 +359,7 @@ function tick(t){requestAnimationFrame(tick);let dt=Math.min(t-last,80);last=t;
   try{while(acc>=1000/60&&n++<5){acc-=1000/60;
     const push=stick[0]||stick[1]?(stick[0]+128)<<8|(stick[1]+128)<<16:0;
     const input=playing?(held?1:0)|(pressed?2:0)|(actHeld?4:0)|(actPressed?8:0)|(goOn?16:0)|(barkPressed?32:0)|(peeHeld?64:0)|(peePressed?128:0)|push:over?0:e.leash_bot(sp,N,1)>>>0;pressed=actPressed=peePressed=barkPressed=false;
-    prev=SMOOTH.map(i=>st()[i]);const ev=e.leash_step(sp,N,input);if(playing&&scene===HOME){atHome(ev);if(!playing||paused)break}else if(playing){play(ev);{const q=st(),c=q[S.coffee];if(c!==wasCoffee){if(c===1){tone(523,523,.12,'triangle',.08);tone(659,659,.16,'triangle',.08,.13)}if(c===5)flash('הקפה שלי!',false,1300)}wasCoffee=c;
+    prev=SMOOTH.map(i=>st()[i]);const ev=e.leash_step(sp,N,input);if(++saves%90===0){safe=saving;saving=st().slice()}if(playing&&scene===HOME){atHome(ev);if(!playing||paused)break}else if(playing){play(ev);{const q=st(),c=q[S.coffee];if(c!==wasCoffee){if(c===1){tone(523,523,.12,'triangle',.08);tone(659,659,.16,'triangle',.08,.13)}if(c===5)flash('הקפה שלי!',false,1300)}wasCoffee=c;
       const news=(k,text,good)=>{if(q[S[k]]>(was[k]||0))flash(text,good,1400);was[k]=q[S[k]]};
       if(q[S.hurts]>(was.hurts||0)){const b=q[S.hurtBy];flash(['','ביפ ביפ!!','דו״ח!','חחחששש!'][b],false,1200);if(b===1){tone(415,410,.3,'square',.09);tone(520,515,.3,'square',.09)}if(b===3){psh(.25);tone(900,420,.22,'sawtooth',.07)}const g0=$('stage');g0.classList.remove('hit');void g0.offsetWidth;g0.classList.add('hit');navigator.vibrate?.(60)}was.hurts=q[S.hurts];
       if(q[S.honks]>(was.honks||0))[0,.17].forEach(a=>{tone(415,412,.12,'square',.05,a);tone(523,520,.12,'square',.05,a)});was.honks=q[S.honks];if(q[S.warden]===2&&was.warden!==2)for(let i=0;i<7;i++)tone(i%2?2500:2150,i%2?2150:2500,.06,'sine',.1,i*.055);was.warden=q[S.warden];if(q[S.ran]>(was.ran||0))tone(520,1150,.28,'sawtooth',.05);was.ran=q[S.ran];
@@ -376,7 +376,11 @@ function tick(t){requestAnimationFrame(tick);let dt=Math.min(t-last,80);last=t;
   const all=r[S.scene]===TOWN||r[S.scene]===2||r[S.scene]===HOME||r[S.scene]===3&&r[S.scene_t]>=70,rows=all?h:BAND,y=all?0:Math.round((h-BAND)*(h>400?.62:.5));
   g.putImageData(new ImageData(new Uint8ClampedArray(e.memory.buffer,pp,w*rows*4).slice(),w,rows),0,y);
   if(!all&&h>BAND){if(y)g.drawImage(c,0,y,w,1,0,0,w,y);g.drawImage(c,0,y+BAND-1,w,1,0,y+BAND,w,h-y-BAND);}hud(r)}
-  catch(x){console.error(x);load(mod);playing=over=won=goOn=false;$('title').textContent='בלי רצועה';$('report').hidden=true;$('dogs').hidden=$('side').hidden=false;$('sub').textContent='משהו נתקע. אפשר להתחיל מחדש';$('go').textContent='יאללה';show(true)}}
+  catch(x){console.error(x);load(mod);
+    // back to a moment ago, and on with the game; only a stumble that repeats ends it
+    const now=performance.now();if(safe&&!(now-fell<8000&&++falls>2)){if(now-fell>=8000)falls=1;fell=now;st().set(safe);prev=SMOOTH.map(i=>st()[i]);acc=0;was={...was};return}
+    playing=over=won=goOn=false;$('title').textContent='בלי רצועה';$('report').hidden=true;$('dogs').hidden=$('side').hidden=false;$('sub').textContent='משהו נתקע. אפשר להתחיל מחדש';$('go').textContent='יאללה';show(true)}}
+let safe=null,saving=null,saves=0,fell=-1e9,falls=0;
 const wake=()=>{try{ac??=new AudioContext();ac.resume()}catch{}};
 // Two fingers can hold two controls, so each pointer remembers its own.
 const touch=new Map(),keys=new Set();

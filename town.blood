@@ -3525,6 +3525,8 @@ pub fn step(mut st: [i32], input: u32) -> u32 {
         st[FACE] = if (st[HX] - st[HY]) * 256 >= st[X] - st[Y] { 1 } else { -1 }
         ev = ev | sim.EV_LOVE
     }
+    // what is gone cannot be pointed at
+    for s: u64 in [TARGET, SPOT] { if st[s] != 0 && st[st[s].to_u64()] == 0 { st[s] = 0 } }
     camera(mut st, 9)
     ev
 }
@@ -4196,6 +4198,42 @@ test "no crown hides a bush or a bin" {
         }
     }
     assert looked > 100
+}
+
+test "every meal and every mess can be painted, frame by frame" {
+    let px: Vec<u32> = Vec.filled(200 * 600, 0)
+    for kind: i32 in [sim.BIN, BASKET, BAG, SCRAP, PICNIC, BED, sim.MUD, sim.HYDRANT] {
+        for side: i32 in [-1i32, 1] {
+            let st = fresh(9)
+            clear(mut st)
+            st[VIEW_W] = 200
+            st[VIEW_H] = 300
+            st[OX] = 60 * 256
+            st[OY] = 560 * 256
+            st[X] = 480 * 256
+            st[Y] = 480 * 256
+            add(mut st, kind, 480 + 16 * side, 480 - 16 * side, 0)
+            look_at_dog(mut st, 256)
+            let _ = step(mut st, 0)
+            let _ = step(mut st, if kind == sim.HYDRANT { MARK_TAP | MARK_HELD } else { 12 })
+            // now and then on the way, and every frame once it is over
+            let since: i32 = 0
+            for i: i32 in 0i32..320 {
+                if since < 5 {
+                    let _ = step(mut st, 4 | MARK_HELD)
+                    if st[sim.ACT] == 0 { since += 1 }
+                    if since > 0 || i % 40 == 0 { street.frame(st, mut px, 200) }
+                }
+            }
+            assert since == 5
+            // and shake off whatever is on it
+            let _ = step(mut st, 8)
+            for i: i32 in 0i32..40 {
+                let _ = step(mut st, 0)
+                if i % 13 == 0 { street.frame(st, mut px, 200) }
+            }
+        }
+    }
 }
 
 test "a small bin gets stuck on the head, and a shake throws it off" {
