@@ -1,0 +1,332 @@
+/// The neighborhood: the dog wanders freely and makes trouble, the owner looks for
+/// it. Positions are on a flat map, x running down to the right of the picture and y
+/// down to the left: an isometric view, two across for one down.
+namespace town
+
+/// Put `count` things of a kind on spots picked from a list of x, y pairs.
+fn scatter(mut st: [i32], kind: i32, spots: [i32], count: i32) {
+    let total = (spots.len() / 2).to_i32()
+    let from = sim.roll(mut st, total)
+    let i: i32 = 0
+    while i < count && i < total {
+        let k = ((from + i) % total * 2).to_u64()
+        let v: i32 = if kind == BED { sim.roll(mut st, FLOWERS) } else { sim.roll(mut st, 60) }
+        add(mut st, kind, spots[k], spots[k + 1], v)
+        i += 1
+    }
+}
+
+/// Lay out the neighborhood for the current round.
+pub fn enter(mut st: [i32]) {
+    let view = st[VIEW_W]
+    let high = st[VIEW_H]
+    for i: u64 in sim.CHASE_END..sim.SIZE { st[i] = 0 }
+    st[VIEW_W] = view
+    st[VIEW_H] = high
+    for t: u64 in [sim.MODE, sim.Y, sim.VY, sim.FLIP, sim.STUN, sim.SAFE, sim.SQUASH, sim.ACT, sim.ACT_T, sim.OWNER_T, sim.WANT, sim.CAUGHT_T, sim.POP_T] { st[t] = 0 }
+    st[X] = 560 * 256
+    st[Y] = 440 * 256
+    st[FACE] = 1
+    st[OX] = 90 * 256
+    st[OY] = 150 * 256
+    st[ODX] = 256
+    st[OTX] = 300
+    st[OTY] = 160
+    add(mut st, FOUNTAIN, PLAZA_X, PLAZA_Y, 0)
+
+    // the boulevard: an arch, and flowers on both sides of the way to the fountain and on
+    add(mut st, ARCH, PLAZA_X, 176, 0)
+    for n: i32 in 0i32..8 {
+        let y: i32 = if n < 4 { 200 + n * 42 } else { 508 + (n - 4) * 42 }
+        add(mut st, BED, 446, y, 1 + n % 4)
+        add(mut st, BED, 530, y, 1 + n % 4)
+    }
+    // the playground
+    add(mut st, SLIDE, danger.SLIDE_X, danger.SLIDE_Y, 0)
+    add(mut st, SWING, 262, 528, 0)
+    add(mut st, SWING, 348, 528, 1)
+    add(mut st, SANDBOX, 336, 628, 0)
+    add(mut st, SEESAW, 244, 636, 0)
+    // a coffee cart by the fountain
+    add(mut st, CART, 604, 474, 0)
+
+    // fixed: trees in rows, bushes, benches facing the path, and the cafe over the street
+    let trees: [i32; 96] = [230, 210, 0, 740, 560, 0, 1216, 565, 0, 100, 310, 2, 625, 600, 2, 1130, 660, 2, 370, 200, 1, 885, 615, 1, 1340, 480, 1, 330, 350, 1, 590, 190, 4, 880, 350, 4, 620, 360, 4, 420, 470, 4, 1340, 660, 4, 870, 190, 5, 810, 510, 5, 850, 680, 5, 60, 200, 5, 60, 360, 3, 56, 480, 3, 46, 550, 3, 56, 640, 3, 885, 485, 6, 920, 690, 6, 1110, 470, 6, 1106, 595, 6, 415, 560, 7, 415, 645, 7, 420, 695, 7, 685, 675, 7, 1210, 480, 7]
+    let bushes: [i32; 22] = [120, 290, 330, 290, 584, 290, 884, 290, 56, 580, 650, 530, 745, 610, 840, 520, 900, 650, 1180, 620, 1300, 560]
+    let benches: [i32; 12] = [150, 384, 300, 384, 640, 384, 820, 384, 190, 466, 320, 466]
+    let tables: [i32; 14] = [1150, 222, 1236, 214, 1320, 232, 1200, 300, 1300, 312, 668, 478, 560, 500]
+    for n: u64 in 0..32 { add(mut st, TREE, trees[n * 3], trees[n * 3 + 1], trees[n * 3 + 2]) }
+    for n: u64 in 0..11 { add(mut st, BUSH, bushes[n * 2], bushes[n * 2 + 1], n.to_i32()) }
+    for n: u64 in 0..6 { add(mut st, sim.BENCH, benches[n * 2], benches[n * 2 + 1], 0) }
+    for n: u64 in 0..7 { add(mut st, sim.TABLE, tables[n * 2], tables[n * 2 + 1], if n == 5 { 1 } else { 0 }) }
+
+    // from a list of spots, different every time
+    let bins: [i32; 20] = [110, 152, 400, 152, 700, 152, 910, 300, 420, 400, 110, 716, 440, 720, 720, 722, 1110, 160, 1100, 420]
+    let muds: [i32; 12] = [200, 250, 560, 560, 430, 590, 910, 470, 1240, 540, 850, 620]
+    let beds: [i32; 14] = [230, 300, 300, 240, 700, 620, 800, 480, 1180, 500, 1290, 640, 120, 420]
+    let pots: [i32; 24] = [200, 140, 350, 140, 580, 140, 800, 140, 1180, 190, 1350, 300, 1110, 260, 1110, 350, 300, 722, 570, 724, 850, 724, 1230, 720]
+    let picnics: [i32; 10] = [200, 330, 290, 300, 130, 246, 1230, 600, 700, 640]
+    let hydrants: [i32; 12] = [300, 720, 600, 724, 936, 180, 60, 150, 936, 620, 1090, 640]
+    scatter(mut st, sim.BIN, bins, 7)
+    // small ones along the paths, by the benches and the playground
+    let baskets: [i32; 24] = [186, 392, 340, 392, 676, 392, 856, 392, 414, 510, 232, 470, 560, 392, 480, 640, 780, 690, 1096, 410, 1250, 410, 1350, 420]
+    scatter(mut st, BASKET, baskets, 9)
+    // and whoever comes too late leaves the bag beside the big one
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        if st[e] == sim.BIN {
+            let bx = st[e + 1]
+            let by = st[e + 2]
+            let many = 1 + sim.roll(mut st, 3)
+            leave_bag(mut st, bx, by, 0)
+            if many > 1 { leave_bag(mut st, bx, by, 1) }
+            if many > 2 { leave_bag(mut st, bx, by, 2) }
+        }
+    }
+    scatter(mut st, sim.MUD, muds, 3)
+    scatter(mut st, BED, beds, 4)
+    scatter(mut st, sim.POTS, pots, 8)
+    scatter(mut st, PICNIC, picnics, 3)
+    scatter(mut st, sim.HYDRANT, hydrants, 5)
+
+    let i: i32 = 0
+    while i < 11 {
+        // the last three stay on the cafe's side of the street
+        let px = if i < 8 { 60 + sim.roll(mut st, 820) } else { 1110 + sim.roll(mut st, 240) }
+        let py: i32 = match i % 3 {
+            0 => 148 + sim.roll(mut st, 16),
+            1 => 408 + sim.roll(mut st, 24),
+            _ => 714 + sim.roll(mut st, 18),
+        }
+        add(mut st, sim.PERSON, px, py, i % sim.FOLK)
+        i += 1
+    }
+    let flocks: [i32; 12] = [420, 424, 250, 424, 860, 420, 300, 164, 600, 716, 1230, 390]
+    let from = sim.roll(mut st, 6)
+    let f: i32 = 0
+    while f < 18 {
+        let k = ((from + f / 6 * 2) % 6 * 2).to_u64()
+        let jx = sim.roll(mut st, 44)
+        let jy = sim.roll(mut st, 26)
+        add(mut st, sim.PIGEON, flocks[k] + jx, flocks[k + 1] + jy - 12, f)
+        f += 1
+    }
+    for d: i32 in 0i32..3 {
+        add(mut st, DUCK, duck_x(d * 85), duck_y(d * 85), d * 85)
+    }
+    danger.enter(mut st)
+    new_tasks(mut st)
+    look_at_dog(mut st, 256)
+}
+
+fn live(mut st: [i32]) -> u32 {
+    let t = st[sim.TICK]
+    let ev: u32 = 0
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        if st[e] == DUCK { ev = ev | duck(mut st, e) }
+        if st[e] == BED && st[e + 5] > 0 { ev = ev | spray(mut st, e) }
+        if st[e] == sim.PERSON {
+            if st[e + 5] > 0 { st[e + 5] = st[e + 5] - 1 }
+            // back on their feet
+            if st[e + 5] == TIPSY || st[e + 5] == STANDS - 2 { st[e + 5] = 0 }
+            // the first half second they slide
+            if st[e + 5] > TIPSY + 70 && st[CRASH_T] == 0 { st[e + 1] = sim.clamp(st[e + 1] + (if st[e + 6] < 0 { -1 } else { 1 }), 40, WW - 40) }
+            let held = st[sim.ACT] == sim.PEE && st[sim.ACT_E].to_u64() == e
+            if st[e + 3] == 0 && st[e + 5] == 0 && (t + n.to_i32() * 53) % 400 == 0 && sim.roll(mut st, 2) == 0 { throw(mut st, e) }
+            if st[e + 3] > 0 {
+                st[e + 3] = st[e + 3] + 1
+            } else if st[e + 5] == 0 && !held && st[MATE] != e.to_i32() && (t + n.to_i32() * 3) % 4 == 0 {
+                if st[e + 6] == 0 || sim.roll(mut st, 260) == 0 {
+                    st[e + 6] = if sim.roll(mut st, 2) == 0 { 1 } else { -1 }
+                }
+                if fancied(st, e) {
+                    // what a coincidence, he is coming this way
+                    let ax = st[OX] / 256 - st[e + 1]
+                    let ay = st[OY] / 256 - st[e + 2]
+                    if sim.abs(ax) > 14 { st[e + 6] = if ax > 0 { 1 } else { -1 } }
+                    if t % 8 < 4 { st[e + 2] = st[e + 2] + sim.clamp(ay, -1, 1) }
+                }
+                let nx = st[e + 1] + st[e + 6]
+                // nobody but her crosses the street
+                let wall = nx < 40 || nx > WW - 40 || (nx > STREET_A - 24 && nx < STREET_B + 24)
+                if wall { st[e + 6] = 0 - st[e + 6] } else { st[e + 1] = nx }
+            }
+        }
+        if st[e] == sim.PIGEON && st[e + 3] > 0 {
+            st[e + 3] = st[e + 3] + 1
+            st[e + 1] = st[e + 1] + st[e + 6]
+            st[e + 2] = st[e + 2] - st[e + 6]
+            if st[e + 3] > 110 { remove(mut st, e) }
+        }
+    }
+    ev = ev | throws(mut st)
+    for n: u64 in 0..FX_N {
+        let e = FX + n * 4
+        if st[e] != 0 {
+            st[e + 1] = st[e + 1] + 1
+            if st[e + 1] >= FX_LEN { st[e] = 0 }
+        }
+    }
+    for n: u64 in 0..BIT_N {
+        let b = BITS + n * BIT_W
+        if st[b] > 0 {
+            st[b] = st[b] - 1
+            st[b + 1] = st[b + 1] + st[b + 4]
+            st[b + 3] = std.num.max(st[b + 3] + st[b + 5], 0)
+            st[b + 5] = st[b + 5] - 34
+            if st[b + 3] == 0 { st[b + 4] = st[b + 4] / 2 }
+        }
+    }
+    ev
+}
+
+fn camera(mut st: [i32], rate: i32) {
+    let w = sim.clamp(st[VIEW_W], 200, 600)
+    let h = view_h(st)
+    // on the walk both of them stay in view
+    let tied = st[LEASH] == 1
+    let mx: i32 = if tied { (st[X] + st[OX]) / 2 } else { st[X] }
+    let my: i32 = if tied { (st[Y] + st[OY]) / 2 } else { st[Y] }
+    let px = (mx - my) / 256 + ORIGIN_X
+    let py = (mx + my) / 512 + ORIGIN_Y
+    let ahead: i32 = if tied { 0 } else { st[FACE] * 24 }
+    let cx = sim.clamp(px + ahead - w / 2, 0, PIC_W - w)
+    let cy = sim.clamp(py - h / 2 - (if tied { 26 } else { 16 }), 0, PIC_H - h)
+    st[CAMX] = st[CAMX] + (cx * 256 - st[CAMX]) / rate
+    st[CAMY] = st[CAMY] + (cy * 256 - st[CAMY]) / rate
+}
+
+/// Jump the camera to the dog, for the first frame.
+pub fn settle(mut st: [i32]) { camera(mut st, 1) }
+
+/// Input: bits 2 and 3 as in the chase; bits 8 to 15 and 16 to 23 hold the stick,
+/// each plus 128. Returns the events, EV_LOVE among them when the dog has met her.
+pub fn step(mut st: [i32], input: u32) -> u32 {
+    let ev: u32 = 0
+    st[sim.TICK] = st[sim.TICK] + 1
+    if st[sim.MODE] == 1 {
+        st[sim.CAUGHT_T] = st[sim.CAUGHT_T] + 1
+        ev = ev | live(mut st) | romance(mut st)
+        camera(mut st, 9)
+        if st[sim.CAUGHT_T] >= 120 { on_the_leash_again(mut st) }
+        return 0
+    }
+    st[TIME] = st[TIME] + 1
+    st[STREAK] = std.num.min(st[STREAK] + 1, 1000)
+    let was: [i32; 8] = [0i32; 8]
+    for k: i32 in 0i32..8 { was[k.to_u64()] = st[counter(k)] }
+
+    let held = input & 4 == 4
+    if input & 8 == 8 { st[sim.WANT] = 12 }
+    for t: u64 in [sim.POP_T, sim.WANT] {
+        if st[t] > 0 { st[t] = st[t] - 1 }
+    }
+    let act = st[sim.ACT]
+    let busy = act != 0 && act != sim.BARK && act != sim.SHAKE
+    if st[sim.COMBO_T] > 0 && !busy {
+        st[sim.COMBO_T] = st[sim.COMBO_T] - 1
+        if st[sim.COMBO_T] == 0 { st[sim.COMBO] = 1 }
+    }
+    let sx: i32 = if input >> 8 & 0xffff == 0 { 0 } else { (input >> 8 & 255).to_i32() - 128 }
+    let sy: i32 = if input >> 8 & 0xffff == 0 { 0 } else { (input >> 16 & 255).to_i32() - 128 }
+
+    if st[STUCK] > 0 {
+        // it sees nothing: every way is a little to the side
+        let a = draw.wave(st[sim.TICK] * 2) * 42 / 256
+        let c = draw.wave(a + 64)
+        let s = draw.wave(a)
+        let nx = (sx * c - sy * s) / 256
+        sy = sim.clamp((sx * s + sy * c) / 256, -127, 127)
+        sx = sim.clamp(nx, -127, 127)
+        // into something at a run, and it comes off
+        let fast = dist(sx, sy) > 70 && st[sim.ACT] == 0 && st[STUCK] < STUCK_LEN - 40
+        let ahead_x = (st[X] + sim.clamp((sx + sy) * 30, -2600, 2600)) / 256
+        let ahead_y = (st[Y] + sim.clamp((sy - sx) * 30, -2600, 2600)) / 256
+        st[STUCK] = st[STUCK] - 1
+        if st[STUCK] == 0 || (fast && !free(st, ahead_x, ahead_y)) {
+            st[STUCK] = 1
+            ev = ev | unstick(mut st) | sim.EV_HIT
+        }
+    }
+    context(mut st)
+    if st[CHEW_T] > 0 {
+        st[CHEW_T] = st[CHEW_T] - 1
+        if st[CHEW_T] % 34 == 0 { ev = ev | sim.EV_CHOMP }
+        if st[CHEW_T] % 11 == 0 {
+            let cx = st[X] / 256 + 8 * st[FACE]
+            let cy = st[Y] / 256 - 8 * st[FACE]
+            burst(mut st, 1, cx, cy, 18, 200, 60, 5 + st[CHEW_T] % 4)
+        }
+    }
+    let idle = st[HOP_T] == 0 && st[JUMP_T] == 0 && (act == 0 || act == sim.BARK)
+    if st[JUMP_T] > 0 {
+        st[JUMP_T] = if st[HOP_T] > 0 || st[HIDDEN] == 1 || st[WET] == 1 { 0 } else { st[JUMP_T] - 1 }
+        if st[HOP_T] == 0 { st[sim.Y] = 256 * 20 * (JUMP_LEN - st[JUMP_T]) * st[JUMP_T] * 4 / (JUMP_LEN * JUMP_LEN) }
+        if st[JUMP_T] == 0 && st[HOP_T] == 0 { burst(mut st, 3, st[X] / 256, st[Y] / 256, 4, 300, 40, 6) }
+    } else if input & 2 != 0 && act == 0 && st[danger.OUCH_T] == 0 && st[HOP_T] == 0 && st[HIDDEN] == 0 && st[WET] == 0 && st[BONE] != 2 {
+        st[JUMP_T] = JUMP_LEN
+        ev = ev | sim.EV_JUMP
+    }
+    if st[danger.OUCH_T] > 0 {
+        st[sim.WANT] = 0
+    } else if idle && input & MARK_TAP != 0 && st[SPOT] != 0 {
+        // on the walk there is always a drop left
+        if st[danger.BLADDER] >= danger.MARK_COST || st[LEASH] != 0 { begin(mut st, sim.PEE) } else { st[danger.DRY] = st[danger.DRY] + 1 }
+    } else if idle && input & BARK_TAP != 0 && act == 0 {
+        begin(mut st, sim.BARK)
+    } else if idle && st[sim.WANT] > 0 {
+        let what = st[sim.CTX]
+        begin(mut st, what)
+    }
+    let held = if st[sim.ACT] == sim.PEE { input & MARK_HELD != 0 } else { held }
+    let busy_now = st[sim.ACT] != 0 && st[sim.ACT] != sim.BARK && st[sim.ACT] != sim.SHAKE
+    if st[danger.OUCH_T] > 0 {
+        ev = ev | danger.ouch(mut st)
+        if st[sim.MODE] == 1 { return ev }
+    } else if st[HOP_T] > 0 {
+        ev = ev | hop(mut st)
+    } else if st[HIDDEN] == 1 {
+        ev = ev | lurk(mut st, sx, sy)
+    } else if busy_now {
+        st[sim.STILL] = 0
+        st[VX] = 0
+        st[VY] = 0
+        // a firm push on the stick walks away
+        if !held && dist(sx, sy) > 70 && st[sim.ACT_T] > 0 && !(st[sim.ACT] == sim.EAT && st[sim.ACT_T] >= RAID_TIP) { st[sim.ACT] = 0 }
+    } else {
+        ev = ev | walk(mut st, sx, sy)
+    }
+    if st[sim.ACT] != 0 { ev = ev | mischief(mut st, held) }
+    // the foam from the house wears off, in the pond at once
+    if st[FOAMY] > 0 && (st[WET] == 1 || st[sim.TICK] % 90 == 0) { st[FOAMY] = st[FOAMY] - 1 }
+    // the coat dries slowly, and drips meanwhile
+    if st[SOAK] > 0 && st[WET] == 0 && st[sim.TICK] % (if st[SOAK] > 22 { 10 } else { 60 }) == 0 {
+        st[SOAK] = st[SOAK] - 1
+        if st[SOAK] > 24 { burst(mut st, 1, st[X] / 256, st[Y] / 256, 12, 260, 0, 4) }
+    }
+    // leaves drop off one by one
+    if st[LEAVES] > stays(st, 15) && st[HIDDEN] == 0 && st[sim.TICK] % 8 == 0 {
+        st[LEAVES] = st[LEAVES] - 1
+        if st[LEAVES] % 4 == 0 { burst(mut st, 1, st[X] / 256, st[Y] / 256, 16, 200, 0, 7) }
+    }
+    ev = ev | live(mut st) | romance(mut st) | others(mut st) | danger.step(mut st)
+    follow_nose(mut st)
+    ev = ev | recover(mut st)
+    if st[LEASH] == 1 {
+        ev = ev | led(mut st, sx, sy)
+    } else if st[LEASH] == 2 {
+        order(mut st)
+        ev = ev | tied(mut st, sx, sy) | trip_over(mut st)
+    } else {
+        ev = ev | search(mut st) | turn_up(mut st) | trip_over(mut st)
+    }
+    ev = ev | soil(mut st) | tally(mut st, was)
+    hang(mut st)
+    if st[HERE] == 1 && st[sim.MODE] == 0 && st[HOP_T] == 0 && st[HIDDEN] == 0 && dist(st[HX] - st[X] / 256, st[HY] - st[Y] / 256) < 46 {
+        st[FACE] = if (st[HX] - st[HY]) * 256 >= st[X] - st[Y] { 1 } else { -1 }
+        ev = ev | sim.EV_LOVE
+    }
+    camera(mut st, 9)
+    ev
+}

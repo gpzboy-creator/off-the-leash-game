@@ -1,0 +1,278 @@
+/// Where everything about the neighborhood is kept: slots of the state, the kinds of
+/// things, sizes and lengths. Nothing here does anything.
+namespace town
+
+pub const WW: i32 = 1408
+pub const WH: i32 = 788
+
+// scalars, above the slots of the chase
+pub const X: u64 = 640       // FP, the dog
+pub const Y: u64 = 641       // FP
+pub const FACE: u64 = 642    // 1 right, -1 left
+pub const VX: u64 = 643      // FP per frame
+pub const VY: u64 = 644
+pub const OX: u64 = 645      // FP, the owner
+pub const OY: u64 = 646
+pub const ODX: u64 = 647     // where she looks, about 256 long
+pub const ODY: u64 = 648
+pub const OMODE: u64 = 649   // 0 strolls, 1 checks something, 2 looks around, 3 hunts the dog
+pub const OTX: u64 = 650     // px, where she is going
+pub const OTY: u64 = 651
+pub const OT: u64 = 652      // frames left in this mode
+pub const ALERT: u64 = 653   // 0 to 1000, then she hunts
+pub const TIME: u64 = 654    // frames in this neighborhood
+pub const CAMX: u64 = 655    // FP
+pub const CAMY: u64 = 656
+pub const HIDDEN: u64 = 657  // 1 in a bush
+pub const TARGET: u64 = 658  // slot of what the button would use, or 0
+pub const VIEW_W: u64 = 659  // px, set by the page
+pub const VIEW_H: u64 = 3146 // px, set by the page
+pub const MAP: u64 = 3144    // 1 when the page wants the map in the corner
+const JUMP_T: u64 = 3145     // frames left of a jump on the spot
+const JUMP_LEN: i32 = 26
+pub const TASKS: u64 = 660   // 3 of kind, amount, progress
+pub const STREAK: u64 = 669  // frames since the last mischief
+pub const WET: u64 = 670     // 1 while the dog swims
+pub const CHAOS: u64 = 675   // 100 is all that she asks for
+pub const HERE: u64 = 676    // 2 while she is only curious, 1 once she is impressed
+pub const HX: u64 = 677      // px
+pub const HY: u64 = 678
+pub const LOST: u64 = 679    // frames since the hunting owner last saw the dog
+pub const MARKS: u64 = 682   // trees the dog has marked here
+pub const LAST: u64 = 683    // slot of the tree marked last
+pub const IMPRESS: u64 = 684 // percent, half from chaos and half from marks
+pub const HWALK: u64 = 685   // 1 or -1 while she walks right or left, 0 when she sits
+pub const LEAVES: u64 = 686  // 0 to 100, on the coat after a bush
+pub const HOP_T: u64 = 687   // frames left of a leap into or out of a bush
+pub const PUSH: u64 = 688    // frames that the stick has pushed against the bush
+pub const HFX: u64 = 689     // FP, where she is
+pub const HFY: u64 = 690
+const SHAKE_MUD: u64 = 691   // how muddy the dog was when it began to shake
+const HOP_DX: u64 = 692      // FP per frame of the leap
+const HOP_DY: u64 = 693
+pub const SOAK: u64 = 694    // 0 to 100, how wet the coat is
+const SHAKE_WET: u64 = 695   // and how wet when the dog began to shake
+const SHAKES: u64 = 696      // shakes in this neighborhood
+// the walk on the leash
+pub const LEASH: u64 = 1840   // 1 while it holds
+pub const TENSION: u64 = 1841 // 0 to 100; past 45 the dog drags the owner
+pub const LEAN: u64 = 1842    // 1 both pull and nobody moves, 2 she is dragged
+pub const BELLY: u64 = 1843   // how badly the dog needs to go
+pub const STOP: u64 = 1844    // where she is on her round
+pub const POOPS: u64 = 1845
+pub const PEED: u64 = 1846
+pub const PICKED: u64 = 1847  // poops that she has picked up
+pub const BEND_T: u64 = 1848  // frames left bending down
+pub const LOOSE_T: u64 = 1849 // frames since the walk had all it needed
+pub const STRIDE: u64 = 1850  // 1 while she walks
+pub const FRAY: u64 = 1851    // 0 to 100, how far the leash is torn
+const ROPE: i32 = 56          // px on the map
+const BEND_LEN: i32 = 72
+pub const SNIFF: i32 = 44       // before the business: the nose, then one slow circle
+pub const CIRCLE: i32 = 100
+pub const POOP_LEN: i32 = 230
+pub const HVIEW: u64 = 697    // which of her pictures: 0 side, 1 away, 2 toward us
+pub const CARRY: u64 = 1852   // 1 while she carries the bag to a bin
+pub const TOSS_T: u64 = 1853  // frames left of throwing it
+pub const BINNED: u64 = 1854  // bags thrown away
+pub const OSOAK: u64 = 1855   // 0 to 100, how wet she is
+pub const OMUD: u64 = 1856    // and how muddy
+pub const DODGE: u64 = 1857   // frames left of walking around something, below 0 on the other side
+const TOSS_LEN: i32 = 44
+pub const RAID_LEN: i32 = 268   // a bin: up with the front paws, rock it, down it comes, eat
+pub const RAID_TIP: i32 = 44    // it starts to fall towards the dog, who jumps back
+pub const RAID_CRASH: i32 = 56  // and lies there with its mouth open
+pub const RAID_IN: i32 = 70     // the dog crawls in
+pub const RAID_BACK: i32 = 160  // it backs out again
+pub const RAID_OUT: i32 = 196   // and comes out with its mouth full
+// tied to a table while she buys coffee
+pub const COFFEE: u64 = 1860   // 0 not yet, 1 on the way to a table, 2 tying, 3 to the cart, 4 ordering, 5 she has seen it
+pub const COFFEE_T: u64 = 1861 // frames in this stage
+pub const ANCHOR: u64 = 1862   // slot of the table that the dog is tied to
+pub const ANX: u64 = 1863      // FP, where that table is
+pub const ANY: u64 = 1864
+pub const TOWED: u64 = 1865    // things that the table has knocked over
+pub const DRAGGED: u64 = 1866      // how far it was dragged, px * 16
+pub const TOW_T: u64 = 1867    // frames since it tipped over
+// the button for marking
+pub const SPOT: u64 = 1868     // slot of what could be marked from here, or 0
+pub const CHEW_T: u64 = 1869   // frames left of chewing what the bin had
+pub const FALL_T: u64 = 1870   // frames left of the owner lying on the ground
+pub const FLOOR: u64 = 1871    // 1 while the dog drags her over the ground
+pub const PILE: u64 = 1872     // 0 to 1000, how much of the ground came along
+pub const PILE_OF: u64 = 1873  // 1 sand, 2 earth
+const SLACK_T: u64 = 1874      // frames without a pull, then she gets up
+pub const CALM: u64 = 1875     // frames in which nobody trips over the leash
+pub const CHAT_T: u64 = 1876   // frames left of a talk with somebody
+pub const CHAT_E: u64 = 1877   // slot of who it is
+const CHAT_CD: u64 = 1878      // and frames until the next one
+pub const NOPE: u64 = 1879     // counts the times that she pulled the dog off the wrong spot
+const HOLES: u64 = 1880        // holes dug on the grass so far
+pub const PEEL: u64 = 1881     // 1 with a banana skin on the head
+// a match for the owner, by accident
+pub const HEARTS: u64 = 1882   // two slots, 0 to 3: the businessman and the tourist
+pub const MATE: u64 = 1884     // slot of the one she fell for, or 0
+pub const CRASH_T: u64 = 1885  // frames left of the two of them on the ground and after
+pub const CRASH_E: u64 = 1886  // slot of the other one
+pub const WIND: u64 = 1887     // eighths of a turn that the leash went around them, with a sign
+const WIND_AT: u64 = 1888      // the eighth where the dog was
+pub const ROPED: u64 = 1889    // frames left of being tied together
+pub const BONUS: u64 = 1890    // counts droppings where no dog may, unseen
+pub const CLOSED: u64 = 1891   // counts areas that the dog closed
+pub const AREA: u64 = 1892     // 3 slots: percent of the park, for the dog and its two rivals
+const KINDS: u64 = 1895        // 2 slots of bits: the accidents each man has had with her
+pub const AGAIN: u64 = 1897    // counts accidents of a kind that he knows already
+// bones: trouble turns them up, holes keep them
+pub const BONE: u64 = 3140     // 1 with a bone in the mouth
+pub const BURIED: u64 = 3141   // bones in the ground here
+pub const STOLEN: u64 = 3142   // counts those that another dog dug up
+pub const FOUND: u64 = 3143    // counts bones picked up
+// two dogs on leashes, each with somebody behind it
+pub const PAIRS: u64 = 3100    // PAIR_N of PAIR_W: mode, dog x, y (FP), where to (dx, dy), timer,
+                               // goal, dodge, person x, y (FP), mode 0 to come, 1 walks, 2 marks, 3 flees, 4 rests
+pub const PAIR_W: u64 = 20
+pub const PAIR_N: u64 = 2
+// who owns the park: a square of CELL px each, 0 nobody, 1 the dog, 2 and 3 the others
+pub const LAND: u64 = 6600
+pub const CELL: i32 = 20
+pub const LAND_W: i32 = 70
+pub const LAND_H: i32 = 32
+pub const LAND_Y: i32 = 120
+const LINK: i32 = 190          // px, marks this close together close an area
+// what she runs into on the leash
+pub const LOOP: u64 = 4500     // slot of the trunk that the leash bends around, or 0
+pub const LOOP_T: u64 = 4501   // how far it goes around, 256 to a turn, with a sign
+const LOOP_A: u64 = 4502       // the last measure of it
+const LOOP_S: u64 = 4503       // which way round, 0 while it only touches
+pub const HAT: u64 = 4504      // on her head: 0 nothing, 1 a bin, 2 flowers
+pub const HAT_T: u64 = 4505    // frames left of it
+pub const DAZED: u64 = 4506    // frames left of seeing stars
+pub const FLY_T: u64 = 4507    // frames left in the air, over a bench
+const FLY_X: u64 = 4508        // FP per frame
+const FLY_Y: u64 = 4509
+pub const KNOCKS: u64 = 4510   // bits: the kinds of things she has met
+pub const KNOCK_N: u64 = 4511  // and how many kinds
+pub const KNOCK_K: u64 = 4512  // the last kind
+pub const KNOCK_C: u64 = 4513  // counts every knock
+const KNOCK_CD: u64 = 4514
+const LOOP_CD: u64 = 4516      // frames in which it slides off
+const LET_GO: u64 = 4515       // frames until she has had enough
+pub const FLY_LEN: i32 = 34
+pub const HIT_TREE: i32 = 1
+pub const HIT_BIN: i32 = 2
+pub const HIT_BENCH: i32 = 4
+pub const HIT_POTS: i32 = 8
+const ENOUGH: i32 = 3          // different kinds, then she lets go
+pub const FOAMY: u64 = 4517  // shaving foam on the dog, 0 to 100
+pub const TIRED: u64 = 4518  // 1 when she has come home to a wreck: she lets go sooner
+const CRASH_LEN: i32 = 140
+const BOSS: i32 = 1            // places in cast.PEOPLE
+const TOURIST: i32 = 2
+pub const STANDS: i32 = 99     // people: this fright only means standing still
+pub const FALL_LEN: i32 = 60
+pub const TIPSY: i32 = 100     // people: a fright above this is a fall
+pub const PROPS: u64 = 9200   // PROP_N slots of kind, x, y, flag, variant, timer, dx, dy; the last one
+                              // of things that stand still says who marked it: 1 the dog, 2 the other
+pub const PROP_W: u64 = 8
+pub const PROP_N: u64 = 200
+pub const BITS: u64 = 700    // BIT_N slots of life, x FP, y px, z FP, vx, vz, color
+pub const BIT_W: u64 = 7
+pub const BIT_N: u64 = 110
+pub const FX: u64 = 1818     // FX_N slots of kind + 1, age, x and y in the picture
+pub const FX_N: u64 = 5
+pub const FX_LEN: i32 = 18
+
+// more kinds of things, after those of the chase
+pub const BED: i32 = 12
+pub const PICNIC: i32 = 13
+pub const BUSH: i32 = 14
+pub const TREE: i32 = 15
+
+pub const SLIDE: i32 = 16
+pub const FOUNTAIN: i32 = 17
+pub const POO: i32 = 18
+// flag: 0 swims, 1 flees, 2 waits on land, 3 goes back; variant: its place on the round;
+// dx, dy: where it is going
+pub const DUCK: i32 = 19
+pub const ARCH: i32 = 20
+pub const CART: i32 = 21
+pub const HOLE: i32 = 22
+pub const SWING: i32 = 26
+pub const SANDBOX: i32 = 27
+pub const SEESAW: i32 = 28
+pub const BASKET: i32 = 29     // a small bin in the park; flag 1 when it lies there
+pub const BAG: i32 = 30        // a bag of garbage beside a bin; flag 1 when it is torn
+pub const SCRAP: i32 = 31      // what somebody threw and missed; the variant is what it was
+pub const SCRAPS: i32 = 4      // can, peel, paper, cup
+const SCRAP_MAX: i32 = 9
+const BAG_MAX: i32 = 18
+const TEAR_LEN: i32 = 54
+const SNACK_LEN: i32 = 20
+pub const STUCK: u64 = 8890    // frames left with a small bin on the dog's own head
+pub const STUCKS: u64 = 8891   // how often that happened
+pub const MISSED: u64 = 8892   // counts what landed beside a bin
+const STUCK_LEN: i32 = 420
+// things in the air: frames gone + 1, from x, y, to x, y, what, 1 for a hit
+pub const THROWS: u64 = 8900
+pub const THROW_W: u64 = 8
+pub const THROW_N: u64 = 4
+pub const THROW_LEN: i32 = 34
+pub const BONE_AT: i32 = 24  // a bone on the ground; timer and variant as for the banana
+pub const MOUND: i32 = 25    // a buried one
+pub const SKIN_OF: i32 = 23   // of a banana; timer: still in the air, variant: thrown to the left or right
+/// Beds: the variant is the flower, + 8 when it lies along x. Timer: a broken pipe sprays.
+pub const FLOWERS: i32 = 5
+
+/// Where the corner of the map lies in the big picture that the camera moves over.
+pub const ORIGIN_X: i32 = 890
+pub const ORIGIN_Y: i32 = 150
+const PIC_W: i32 = 2380
+const PIC_H: i32 = 1306
+
+/// Where things are, in zones: the boulevard and the fountain in the middle, the pond
+/// behind on the right, the playground in front on the left, a grove in front on the
+/// right, and the cafe on the other side of the street.
+pub const PLAZA_X: i32 = 488
+pub const PLAZA_Y: i32 = 424
+pub const STREET_A: i32 = 960   // the street through the park, curb to curb
+pub const STREET_B: i32 = 1056
+
+pub const POND_X: i32 = 730
+pub const POND_Y: i32 = 276
+const POND_RX: i32 = 104
+const POND_RY: i32 = 76
+
+const TOP: i32 = 128
+const BOTTOM: i32 = 740
+const TOP_SPEED: i32 = 540
+const DIG_LEN: i32 = 96
+const HOLE_LEN: i32 = 44
+pub const LOOK_OUT: i32 = 40    // burying: a look to the left, one to the right
+pub const SCOOP: i32 = 88       // dig
+pub const COVER: i32 = 100      // drop it in, and push the earth back with the nose
+const BURY_LEN: i32 = 146
+const STEAL_LEN: i32 = 42
+const PEE_LEN: i32 = 48
+const HOP_LEN: i32 = 18
+/// Kinds of trees, the variant of a TREE: sycamore, ash, oak, cypress, blossom, pine,
+/// palm, orange. Half the crown, where it begins above the ground, and where it ends.
+pub const CROWN_W: [i32; 8] = [64, 33, 52, 18, 42, 45, 40, 32]
+pub const CROWN_LOW: [i32; 8] = [48, 62, 30, 10, 30, 52, 58, 20]
+pub const CROWN_TOP: [i32; 8] = [136, 130, 94, 128, 94, 124, 122, 78]
+pub const TREES: i32 = 15
+
+// Kinds of accidents, as bits. Love takes three different ones with the same man.
+const TRIP: i32 = 1            // over the leash
+const WRAP: i32 = 2            // tied together
+const PLOW: i32 = 4            // she comes sliding on her belly
+const SLIP: i32 = 8            // a hole, a banana skin, a table
+
+// Buttons of their own, next to the ones of the chase.
+pub const BARK_TAP: u32 = 32
+pub const MARK_HELD: u32 = 64
+pub const MARK_TAP: u32 = 128
+
+/// How much ground it takes, in percent: for the first round, for every round, at most.
+pub const AREA_FIRST: i32 = 12
+pub const AREA_MORE: i32 = 3
+pub const AREA_MOST: i32 = 32

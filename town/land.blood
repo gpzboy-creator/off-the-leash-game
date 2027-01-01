@@ -1,0 +1,249 @@
+/// Whose ground it is: marks, closed areas, and the other dogs.
+namespace town
+
+/// The nearest thing that the dog has not marked yet.
+fn find_spot(st: [i32]) -> i32 {
+    let x = st[X] / 256
+    let y = st[Y] / 256
+    let best: i32 = 0
+    let found: i32 = 0
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        let size = wide(st[e])
+        if size > 0 && st[e + 7] != 1 && !(st[e] == sim.PERSON && st[e + 5] > 0) {
+            let near = 32 + size / 2 - dist(st[e + 1] - x, st[e + 2] - y)
+            if near > best {
+                best = near
+                found = e.to_i32()
+            }
+        }
+    }
+    found
+}
+
+/// A mark on a post. It claims the ground around it, and with every two other marks
+/// of the same dog nearby it closes the area between them, whoever had it before.
+fn claim(mut st: [i32], e: u64, who: i32) -> u32 {
+    st[e + 7] = who
+    if !is_post(st[e]) { return 0 }
+    let ax = st[e + 1]
+    let ay = st[e + 2]
+    let near: [i32; 24] = [0i32; 24]
+    let count: u64 = 0
+    for n: u64 in 0..PROP_N {
+        let q = PROPS + n * PROP_W
+        if q != e && count < 24 && st[q + 7] == who && is_post(st[q]) && dist(st[q + 1] - ax, st[q + 2] - ay) < LINK {
+            near[count] = q.to_i32()
+            count += 1
+        }
+    }
+    let closed = false
+    for i: u64 in 0..count {
+        for j: u64 in i + 1..count {
+            let p = near[i].to_u64()
+            let q = near[j].to_u64()
+            if dist(st[p + 1] - st[q + 1], st[p + 2] - st[q + 2]) < LINK { closed = true }
+        }
+    }
+    for c: i32 in 0i32..LAND_W * LAND_H {
+        let x = c % LAND_W * CELL + CELL / 2
+        let y = c / LAND_W * CELL + CELL / 2 + LAND_Y
+        let mine = dist(x - ax, y - ay) < 32
+        if !mine && closed && dist(x - ax, y - ay) < LINK {
+            for i: u64 in 0..count {
+                for j: u64 in i + 1..count {
+                    let p = near[i].to_u64()
+                    let q = near[j].to_u64()
+                    let bx = st[p + 1]
+                    let by = st[p + 2]
+                    let cx = st[q + 1]
+                    let cy = st[q + 2]
+                    if !mine && dist(bx - cx, by - cy) < LINK {
+                        let s0 = side(ax, ay, bx, by, x, y)
+                        let s1 = side(bx, by, cx, cy, x, y)
+                        let s2 = side(cx, cy, ax, ay, x, y)
+                        if (s0 >= 0 && s1 >= 0 && s2 >= 0) || (s0 <= 0 && s1 <= 0 && s2 <= 0) { mine = true }
+                    }
+                }
+            }
+        }
+        if mine { st[LAND + c.to_u64()] = who }
+    }
+    if closed && who == 1 { st[CLOSED] = st[CLOSED] + 1 }
+    count_marks(mut st)
+    if closed { sim.EV_STEAL } else { 0 }
+}
+
+/// Marks of the dog, and what everybody owns, in percent.
+fn count_marks(mut st: [i32]) {
+    st[MARKS] = 0
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        if is_post(st[e]) && st[e + 7] == 1 { st[MARKS] = st[MARKS] + 1 }
+    }
+    let sums: [i32; 4] = [0i32; 4]
+    for c: u64 in 0..(LAND_W * LAND_H).to_u64() { sums[st[LAND + c].to_u64()] = sums[st[LAND + c].to_u64()] + 1 }
+    for i: u64 in 0..3 { st[AREA + i] = sums[i + 1] * 100 / (LAND_W * LAND_H) }
+}
+
+/// How much of the park the dog must own to impress her, in percent.
+pub fn area_wanted(st: [i32]) -> i32 { std.num.min(AREA_FIRST + st[sim.ROUND] * AREA_MORE, AREA_MOST) }
+
+/// A scare: the dog bolts, and whoever holds the leash learns to fly.
+fn scare(mut st: [i32], b: u64) -> u32 {
+    st[b] = 3
+    st[b + 5] = 150
+    st[b + 6] = 0
+    let x = st[b + 1] / 256
+    let y = st[b + 2] / 256
+    burst(mut st, 5, x, y, 12, 700, 300, 2)
+    trouble(mut st)
+    mess(mut st, 5)
+    sim.points(mut st, 60)
+    sim.EV_BOUNCE
+}
+
+/// The other dogs of the park, each with somebody on the end of its leash. They go
+/// from post to post, close areas of their own, and take what they can get.
+fn others(mut st: [i32]) -> u32 {
+    let ev: u32 = 0
+    for i: u64 in 0..PAIR_N {
+        let b = PAIRS + i * PAIR_W
+        ev = ev | other(mut st, b, i.to_i32())
+        // whoever holds the leash comes along
+        if st[b] != 0 {
+            let ex = (st[b + 1] - st[b + 8]) / 16
+            let ey = (st[b + 2] - st[b + 9]) / 16
+            let d = std.num.max(dist(ex, ey), 1)
+            let over = d - 42 * 16
+            if over > 0 {
+                st[b + 8] = st[b + 8] + ex * over / d * 16
+                st[b + 9] = st[b + 9] + ey * over / d * 16
+                st[b + 10] = 8
+            } else if st[b + 10] > 0 { st[b + 10] = st[b + 10] - 1 }
+        }
+    }
+    ev
+}
+
+fn other(mut st: [i32], b: u64, i: i32) -> u32 {
+    let who = i + 2
+    if st[b] == 0 {
+        st[b + 5] = st[b + 5] + 1
+        if st[b + 5] < 200 + i * 500 { return 0 }
+        st[b] = 1
+        st[b + 1] = (if i == 0 { 40 } else { 1366 }) * 256
+        st[b + 2] = PLAZA_Y * 256
+        st[b + 8] = st[b + 1] + (if i == 0 { -30 } else { 30 }) * 256
+        st[b + 9] = st[b + 2]
+        return 0
+    }
+    let rx = st[b + 1] / 256
+    let ry = st[b + 2] / 256
+    let dx = rx - st[X] / 256
+    let dy = ry - st[Y] / 256
+    let near = dist(dx, dy)
+    let woof = st[sim.ACT] == sim.BARK && st[sim.ACT_T] == sim.WOOF_1 && near < 130
+    if st[b] != 3 && st[HIDDEN] == 0 && (woof || (near < 20 && st[LEASH] == 0 && dist(st[VX], st[VY]) > 300)) { return scare(mut st, b) }
+    let gx: i32 = 0
+    let gy: i32 = 0
+    let pace: i32 = 175 + i * 30 + std.num.min(st[sim.ROUND], 6) * 8
+    if st[b] == 3 {
+        st[b + 5] = st[b + 5] - 1
+        gx = if dx >= 0 { 1366 - rx } else { 40 - rx }
+        gy = PLAZA_Y - ry
+        pace = 440
+        if st[b + 5] <= 0 || sim.abs(gx) < 24 {
+            st[b] = 4
+            st[b + 5] = 240
+            return 0
+        }
+    } else if st[b] == 4 {
+        // a rest, a sniff at nothing
+        st[b + 5] = st[b + 5] - 1
+        if st[b + 5] <= 0 { st[b] = 1 }
+        return 0
+    } else if st[b] == 5 {
+        // digging up what is not his
+        st[b + 5] = st[b + 5] - 1
+        let g = st[b + 6].to_u64()
+        if st[b + 5] % 9 == 0 { burst(mut st, 4, st[g + 1], st[g + 2], 4, 800, 380, 5) }
+        if st[b + 5] > 0 { return 0 }
+        if st[g] == MOUND {
+            remove(mut st, g)
+            st[BURIED] = std.num.max(st[BURIED] - 1, 0)
+            st[STOLEN] = st[STOLEN] + 1
+        }
+        st[b] = 4
+        st[b + 5] = 300
+        st[b + 6] = 0
+        return sim.EV_STEAL
+    } else if st[b] == 2 {
+        st[b + 5] = st[b + 5] - 1
+        let g = st[b + 6].to_u64()
+        if st[b + 5] % 5 == 0 { burst(mut st, 1, st[g + 1], st[g + 2], 10, 60, 0, if i == 0 { 4 } else { 10 }) }
+        if st[b + 5] > 0 { return 0 }
+        let _ = claim(mut st, g, who)
+        st[b] = 4
+        st[b + 5] = 200 + sim.roll(mut st, 120)
+        st[b + 6] = 0
+        return sim.EV_PEE
+    } else {
+        if st[b + 6] == 0 {
+            let best: i32 = 99999
+            // the nose knows: a fresh mound nearby, now and then
+            let tempted = sim.roll(mut st, 100) < 12
+            for n: u64 in 0..PROP_N {
+                let e = PROPS + n * PROP_W
+                if tempted && st[e] == MOUND && best > -1 && dist(st[e + 1] - rx, st[e + 2] - ry) < 280 {
+                    best = -1
+                    st[b + 6] = e.to_i32()
+                }
+                if is_post(st[e]) && st[e + 7] != who {
+                    let d = dist(st[e + 1] - rx, st[e + 2] - ry) + sim.roll(mut st, 90)
+                    // not the one that the other is after
+                    let taken = st[PAIRS + 6] == e.to_i32() || st[PAIRS + PAIR_W + 6] == e.to_i32()
+                    if d < best && !taken {
+                        best = d
+                        st[b + 6] = e.to_i32()
+                    }
+                }
+            }
+            if st[b + 6] == 0 { return 0 }
+        }
+        let g = st[b + 6].to_u64()
+        let half = wide(st[g]) / 2
+        gx = st[g + 1] + half - rx
+        gy = st[g + 2] - half - ry
+        if st[g] == 0 || st[g + 7] == who {
+            st[b + 6] = 0
+            return 0
+        }
+        if dist(gx, gy) < 14 {
+            st[b] = if st[g] == MOUND { 5 } else { 2 }
+            st[b + 5] = if st[g] == MOUND { 170 } else { 100 }
+            st[b + 3] = 1
+            st[b + 4] = -1
+            return 0
+        }
+    }
+    st[b + 3] = gx
+    st[b + 4] = gy
+    // it walks the way the owner does: lend it her place for a moment
+    let ox = st[OX]
+    let oy = st[OY]
+    let stride = st[STRIDE]
+    let dodge = st[DODGE]
+    st[OX] = st[b + 1]
+    st[OY] = st[b + 2]
+    st[DODGE] = st[b + 7]
+    stroll(mut st, gx, gy, pace)
+    st[b + 1] = st[OX]
+    st[b + 2] = st[OY]
+    st[b + 7] = st[DODGE]
+    st[OX] = ox
+    st[OY] = oy
+    st[STRIDE] = stride
+    st[DODGE] = dodge
+    0
+}

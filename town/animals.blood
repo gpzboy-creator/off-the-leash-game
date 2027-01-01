@@ -1,0 +1,94 @@
+/// Pigeons and ducks.
+namespace town
+
+fn fly_off(mut st: [i32], e: u64) {
+    st[e + 3] = 1
+    st[e + 6] = if (st[e + 1] - st[e + 2]) * 256 >= st[X] - st[Y] { 1 } else { -1 }
+}
+
+/// People stroll, pigeons fly, specks fall.
+/// A duck's place on its round of the pond.
+fn duck_x(a: i32) -> i32 { POND_X + draw.wave(a + 64) * 60 / 256 }
+fn duck_y(a: i32) -> i32 { POND_Y + draw.wave(a) * 42 / 256 }
+
+/// Which way a duck looks in the picture: where it goes, or at the dog from land.
+pub fn duck_right(st: [i32], e: u64) -> bool {
+    let a = st[e + 4]
+    match st[e + 3] {
+        // along the round
+        0 => 0 - draw.wave(a) * 60 - draw.wave(a + 64) * 42 > 0,
+        2 => st[X] / 256 - st[Y] / 256 > st[e + 1] - st[e + 2],
+        _ => st[e + 6] - st[e + 7] > st[e + 1] - st[e + 2],
+    }
+}
+
+/// Off to dry land, to the far side from the dog.
+fn duck_flees(mut st: [i32], e: u64) {
+    let best: i32 = -1
+    for k: i32 in 0i32..8 {
+        let x = POND_X + draw.wave(k * 32 + 64) * 142 / 256
+        let y = POND_Y + draw.wave(k * 32) * 110 / 256
+        let d = dist(x - st[X] / 256, y - st[Y] / 256) + sim.roll(mut st, 50) - dist(x - st[e + 1], y - st[e + 2]) / 2
+        if free(st, x, y) && !in_pond(x, y) && d > best {
+            best = d
+            st[e + 6] = x
+            st[e + 7] = y
+        }
+    }
+    st[e + 3] = 1
+}
+
+/// One pixel toward where it is going; true once there.
+fn duck_steps(mut st: [i32], e: u64) -> bool {
+    let gx = st[e + 6] - st[e + 1]
+    let gy = st[e + 7] - st[e + 2]
+    if gx == 0 && gy == 0 { return true }
+    if gx != 0 && sim.abs(gx) * 2 >= sim.abs(gy) { st[e + 1] = st[e + 1] + gx / sim.abs(gx) }
+    if gy != 0 && sim.abs(gy) * 2 >= sim.abs(gx) { st[e + 2] = st[e + 2] + gy / sim.abs(gy) }
+    false
+}
+
+/// Ducks go round the pond. A dog in the water sends them out in a panic, and they
+/// come back when it has gone.
+fn duck(mut st: [i32], e: u64) -> u32 {
+    let near = dist(st[X] / 256 - st[e + 1], st[Y] / 256 - st[e + 2])
+    let wet = st[WET] == 1
+    let state = st[e + 3]
+    if state == 0 {
+        if wet || near < 30 {
+            duck_flees(mut st, e)
+            let x = st[e + 1]
+            let y = st[e + 2]
+            burst(mut st, 6, x, y, 6, 600, 260, 4)
+            burst(mut st, 2, x, y, 14, 400, 200, 2)
+            mess(mut st, 2)
+            sim.points(mut st, 10)
+            return sim.EV_QUACK
+        }
+        if (st[sim.TICK] + st[e + 4] / 85) % 3 == 0 { st[e + 4] = (st[e + 4] + 1) % 256 }
+        st[e + 1] = duck_x(st[e + 4])
+        st[e + 2] = duck_y(st[e + 4])
+    } else if state == 1 {
+        let _ = duck_steps(mut st, e)
+        if duck_steps(mut st, e) {
+            st[e + 3] = 2
+            st[e + 5] = 160 + sim.roll(mut st, 160)
+        }
+    } else if state == 2 {
+        if st[e + 5] > 0 { st[e + 5] = st[e + 5] - 1 }
+        // chased on land: into the water, unless the dog is there
+        if wet && near < 40 {
+            duck_flees(mut st, e)
+        } else if !wet && (st[e + 5] == 0 || near < 40) {
+            st[e + 3] = 3
+            st[e + 6] = duck_x(st[e + 4])
+            st[e + 7] = duck_y(st[e + 4])
+            if near < 40 { return sim.EV_QUACK }
+        }
+    } else if wet {
+        duck_flees(mut st, e)
+    } else if duck_steps(mut st, e) {
+        st[e + 3] = 0
+    }
+    0
+}

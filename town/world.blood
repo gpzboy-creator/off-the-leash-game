@@ -1,0 +1,285 @@
+/// The ground and what stands on it: places, distances, adding and removing things,
+/// and the small effects that everybody uses.
+namespace town
+
+/// Map to screen, for positions in FP.
+/// How many rows of the picture the page shows.
+pub fn view_h(st: [i32]) -> i32 { if st[VIEW_H] == 0 { draw.H } else { sim.clamp(st[VIEW_H], draw.H, draw.TALL) } }
+
+pub fn screen_x(st: [i32], x: i32, y: i32) -> i32 { (x - y + ORIGIN_X * 256 - st[CAMX]) / 256 }
+pub fn screen_y(st: [i32], x: i32, y: i32) -> i32 { ((x + y) / 2 + ORIGIN_Y * 256 - st[CAMY]) / 256 }
+
+/// Frames that a mischief takes, 0 for those that are over at once.
+pub fn length_of(act: i32) -> i32 {
+    match act {
+        1 => RAID_LEN,
+        2 => sim.WALLOW_LEN,
+        5 => DIG_LEN,
+        6 => STEAL_LEN,
+        7 => PEE_LEN,
+        8 => POOP_LEN,
+        9 => BURY_LEN,
+        _ => 0,
+    }
+}
+
+fn add(mut st: [i32], kind: i32, x: i32, y: i32, variant: i32) {
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        if st[e] == 0 {
+            for i: u64 in 0..PROP_W { st[e + i] = 0 }
+            st[e] = kind
+            st[e + 1] = x
+            st[e + 2] = y
+            st[e + 4] = variant
+            return
+        }
+    }
+}
+
+fn count_of(st: [i32], kind: i32) -> i32 {
+    let n: i32 = 0
+    for k: u64 in 0..PROP_N { if st[PROPS + k * PROP_W] == kind { n += 1 } }
+    n
+}
+
+/// The direction of something, 256 to a circle, like `draw.wave`.
+fn angle(dx: i32, dy: i32) -> i32 {
+    let a = sim.abs(dx)
+    let b = sim.abs(dy)
+    if a + b == 0 { return 0 }
+    let r: i32 = if a >= b { b * 32 / a } else { 64 - a * 32 / b }
+    (if dx >= 0 { if dy >= 0 { r } else { 256 - r } } else { if dy >= 0 { 128 - r } else { 128 + r } }) % 256
+}
+
+/// The gravel paths: along the middle, down the boulevard, and to the cafe's door.
+pub fn on_path(x: i32, y: i32) -> bool { (y >= 400 && y < 448) || (x >= 464 && x < 512) }
+
+pub fn at_cafe(x: i32, y: i32) -> bool { x >= 1104 && x < 1360 && y >= 176 && y < 384 }
+
+pub fn at_play(x: i32, y: i32) -> bool { x >= 80 && x < 400 && y >= 480 && y < 672 }
+
+pub fn on_street(x: i32) -> bool { x >= STREET_A && x < STREET_B }
+
+/// Stone, tiles and tar: nothing to pile up.
+pub fn hard(x: i32, y: i32) -> bool {
+    y < 160 || y >= 704 || x < 32 || x >= 1376 || (x >= STREET_A - 32 && x < STREET_B + 32) || at_cafe(x, y) || dist(x - PLAZA_X, y - PLAZA_Y) < 78
+}
+
+/// The playground, the paths and the rim of the pond.
+pub fn sandy(x: i32, y: i32) -> bool {
+    if hard(x, y) { return false }
+    on_path(x, y) || at_play(x, y) || (sim.abs(x - POND_X) < 128 && sim.abs(y - POND_Y) < 96)
+}
+
+/// Where a well-behaved dog goes: on the grass.
+pub fn decent(x: i32, y: i32) -> bool { !hard(x, y) && !sandy(x, y) && !in_pond(x, y) }
+
+fn find_kind(st: [i32], kind: i32, x: i32, y: i32) -> u64 {
+    let best: i32 = 9999
+    let found: u64 = 0
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        if st[e] == kind {
+            let d = dist(st[e + 1] - x, st[e + 2] - y) + if st[e + 3] != 0 { 600 } else { 0 }
+            if d < best {
+                best = d
+                found = e
+            }
+        }
+    }
+    found
+}
+
+/// Which eighth of a circle a direction is in.
+fn eighth(dx: i32, dy: i32) -> i32 {
+    let steep = sim.abs(dy) > sim.abs(dx)
+    if dy >= 0 {
+        if dx >= 0 { if steep { 1 } else { 0 } } else { if steep { 2 } else { 3 } }
+    } else if dx < 0 {
+        if steep { 5 } else { 4 }
+    } else if steep { 6 } else { 7 }
+}
+
+/// The color of a flower's petals, two for each kind.
+fn petal(variant: i32, k: i32) -> i32 {
+    let tones: [i32; 10] = [9, 1, 9, 1, 10, 10, 3, 3, 1, 6]
+    tones[(variant % 8 % FLOWERS * 2 + k).to_u64()]
+}
+
+/// Grass or sand, where a dog can dig. The same map as `street.tile_at`.
+pub fn soft(x: i32, y: i32) -> bool {
+    !hard(x, y) && !on_path(x, y) && dist(x - PLAZA_X, y - PLAZA_Y) > 80 && !in_pond(x, y)
+}
+
+pub fn burst(mut st: [i32], count: i32, x: i32, y: i32, z: i32, spread: i32, lift: i32, color: i32) {
+    let left: i32 = count
+    for n: u64 in 0..BIT_N {
+        let b = BITS + n * BIT_W
+        if left > 0 && st[b] == 0 {
+            left -= 1
+            st[b] = 18 + sim.roll(mut st, 18)
+            // specks live in the picture, not on the map
+            st[b + 1] = (x - y + ORIGIN_X) * 256
+            st[b + 2] = (x + y) / 2 + ORIGIN_Y
+            st[b + 3] = z * 256
+            st[b + 4] = sim.roll(mut st, spread * 2) - spread
+            st[b + 5] = lift + sim.roll(mut st, 400)
+            st[b + 6] = color
+        }
+    }
+}
+
+/// A splash: 0 mud, 1 drops, 2 leaves, 3 a crown of water.
+pub fn splash_up(mut st: [i32], kind: i32, x: i32, y: i32, z: i32) {
+    // in a free slot, or in the place of the oldest
+    let best: u64 = FX
+    for n: u64 in 0..FX_N {
+        let e = FX + n * 4
+        if st[best] != 0 && (st[e] == 0 || st[e + 1] > st[best + 1]) { best = e }
+    }
+    st[best] = kind + 1
+    st[best + 1] = 0
+    st[best + 2] = x - y + ORIGIN_X
+    st[best + 3] = (x + y) / 2 + ORIGIN_Y - z
+}
+
+pub fn dist(dx: i32, dy: i32) -> i32 { std.u32.isqrt((dx * dx + dy * dy).to_u32()).to_i32() }
+
+/// The mischief that a thing invites, or 0.
+fn use_of(kind: i32) -> i32 {
+    match kind {
+        4 => sim.EAT,
+        9 => sim.WALLOW,
+        12 => sim.DIG,
+        13 | 29 | 30 | 31 => sim.STEAL,
+        _ => 0,
+    }
+}
+
+/// Where dogs leave their marks: how far from the middle the dog stands, 0 for what
+/// smells of nothing. A leg of a trouser will do as well, but closes no area.
+fn wide(kind: i32) -> i32 {
+    match kind {
+        1 | 11 | 15 => 26,
+        2 => 34,
+        14 => 42,
+        16 => 44,
+        20 => 60,
+        17 => 74,
+        21 => 56,
+        _ => 0,
+    }
+}
+
+pub fn is_post(kind: i32) -> bool { wide(kind) > 0 && kind != sim.PERSON }
+
+/// Which square of the park a spot is in, or -1.
+pub fn land_at(x: i32, y: i32) -> i32 {
+    if x < 0 || x >= LAND_W * CELL || y < LAND_Y || y >= LAND_Y + LAND_H * CELL { return -1 }
+    (y - LAND_Y) / CELL * LAND_W + x / CELL
+}
+
+fn side(ax: i32, ay: i32, bx: i32, by: i32, x: i32, y: i32) -> i32 { (bx - ax) * (y - ay) - (by - ay) * (x - ax) }
+
+/// Where the dog stands to use a thing: this far to the right of it in the picture,
+/// when looking right.
+fn stand(act: i32) -> i32 {
+    match act {
+        1 => -24,
+        5 => -14,
+        6 => -30,
+        7 => 26,
+        _ => 0,
+    }
+}
+
+fn noise(mut st: [i32], reach: i32) -> u32 {
+    let dx = st[X] / 256 - st[OX] / 256
+    let dy = st[Y] / 256 - st[OY] / 256
+    if dist(dx, dy) > reach + st[sim.ROUND] * 20 || st[sim.OWNER_T] > 0 || st[OMODE] == 3 { return 0 }
+    st[OMODE] = 1
+    st[OTX] = st[X] / 256
+    st[OTY] = st[Y] / 256
+    st[OT] = 420
+    sim.EV_HUH
+}
+
+/// More chaos: a fifth of what impresses her. The land is worth 55, the bones 25.
+pub fn mess(mut st: [i32], by: i32) {
+    st[CHAOS] = std.num.min(st[CHAOS] + by, 999)
+}
+
+/// Mischief done: the multiplier goes up, at most once in half a second.
+fn trouble(mut st: [i32]) {
+    if st[STREAK] > 30 { sim.chain(mut st) }
+    st[STREAK] = 0
+    st[sim.COMBO_T] = 480
+}
+
+/// Is a spot free of trunks, benches and hydrants?
+pub fn free(st: [i32], x: i32, y: i32) -> bool {
+    if x < 24 || x > WW - 24 || y < TOP || y > BOTTOM { return false }
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        let kind = st[e]
+        let rx: i32 = match kind {
+            1 => 12,
+            2 => 12,
+            4 => 15,
+            29 => 9,
+            15 => 11,
+            16 => 16,
+            17 => 30,
+            21 => 20,
+            26 => 34,
+            28 => 14,
+            _ => 0,
+        }
+        let ry: i32 = if kind == sim.BENCH { 24 } else if kind == SWING { 9 } else { rx }
+        if rx > 0 && sim.abs(st[e + 1] - x) < rx && sim.abs(st[e + 2] - y) < ry { return false }
+    }
+    true
+}
+
+pub fn in_pond(x: i32, y: i32) -> bool {
+    let dx = x - POND_X
+    let dy = y - POND_Y
+    if sim.abs(dx) >= POND_RX || sim.abs(dy) >= POND_RY { return false }
+    dx * dx * POND_RY * POND_RY + dy * dy * POND_RX * POND_RX < POND_RX * POND_RX * POND_RY * POND_RY
+}
+
+/// Turn the dog to one of eight ways, for a direction in the picture.
+pub fn face(mut st: [i32], sx: i32, sy: i32) {
+    if sim.abs(sx) * 6 > sim.abs(sy) { st[FACE] = if sx > 0 { 1 } else { -1 } }
+    let ax = sim.abs(sx)
+    let ay = sim.abs(sy)
+    st[sim.LOOK] = if ay * 12 < ax * 5 {
+        0
+    } else if ax * 12 < ay * 5 {
+        if sy < 0 { 2 } else { 3 }
+    } else if sy < 0 {
+        1
+    } else {
+        4
+    }
+}
+
+/// Everywhere a slot of a thing is kept for later.
+const POINTERS: [u64; 10] = [TARGET, SPOT, LAST, LOOP, ANCHOR, MATE, CRASH_E, CHAT_E, PAIRS + 6, PAIRS + PAIR_W + 6]
+
+/// The only way to take a thing off the map: whoever pointed at it lets go of it. The
+/// next thing that is added may well get the same slot.
+pub fn remove(mut st: [i32], e: u64) {
+    st[e] = 0
+    for p: u64 in POINTERS {
+        if st[p] == e.to_i32() {
+            st[p] = 0
+            if p == CHAT_E { st[CHAT_T] = 0 }
+        }
+    }
+    if st[sim.ACT_E] == e.to_i32() {
+        st[sim.ACT_E] = 0
+        if st[sim.ACT] != sim.BARK && st[sim.ACT] != sim.SHAKE { st[sim.ACT] = 0 }
+    }
+}

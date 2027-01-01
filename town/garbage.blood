@@ -1,0 +1,146 @@
+/// Bins, bags and what people throw beside them.
+namespace town
+
+/// A bag at the foot of a big bin: behind it on the left, on the right, or in front.
+fn leave_bag(mut st: [i32], x: i32, y: i32, place: i32) {
+    let dx: i32 = match place % 3 {
+        0 => -24,
+        1 => 21,
+        _ => 30,
+    }
+    let dy: i32 = match place % 3 {
+        0 => 2,
+        1 => -14,
+        _ => 6,
+    }
+    let bx = sim.clamp(x + dx, 34, WW - 34)
+    let by = sim.clamp(y + dy, TOP + 8, BOTTOM - 4)
+    add(mut st, BAG, bx, by, sim.roll(mut st, 2))
+}
+
+/// Somebody who walks past a bin has something to throw away. Half of it lands beside.
+fn throw(mut st: [i32], e: u64) {
+    let px = st[e + 1]
+    let py = st[e + 2]
+    let best: i32 = 64
+    let bin: u64 = 0
+    for n: u64 in 0..PROP_N {
+        let b = PROPS + n * PROP_W
+        if (st[b] == sim.BIN || st[b] == BASKET) && st[b + 3] == 0 {
+            let d = dist(st[b + 1] - px, st[b + 2] - py)
+            if d < best && d > 16 {
+                best = d
+                bin = b
+            }
+        }
+    }
+    if bin == 0 { return }
+    for n: u64 in 0..THROW_N {
+        let q = THROWS + n * THROW_W
+        if st[q] == 0 {
+            let hit = sim.roll(mut st, 2)
+            let big = st[bin] == sim.BIN
+            st[q] = 1
+            st[q + 1] = px
+            st[q + 2] = py
+            st[q + 3] = st[bin + 1]
+            st[q + 4] = st[bin + 2]
+            // a whole bag, when it is a big bin
+            st[q + 5] = if big && sim.roll(mut st, 3) == 0 { SCRAPS } else { sim.roll(mut st, SCRAPS) }
+            if hit == 0 {
+                let side: i32 = if px < st[bin + 1] { -1 } else { 1 }
+                st[q + 3] = sim.clamp(st[bin + 1] + side * (15 + sim.roll(mut st, 12)), 34, WW - 34)
+                st[q + 4] = sim.clamp(st[bin + 2] + 6 + sim.roll(mut st, 14), TOP + 8, BOTTOM - 4)
+            }
+            st[q + 6] = hit
+            return
+        }
+    }
+}
+
+/// What was thrown comes down.
+fn throws(mut st: [i32]) -> u32 {
+    let ev: u32 = 0
+    for n: u64 in 0..THROW_N {
+        let q = THROWS + n * THROW_W
+        if st[q] > 0 {
+            st[q] = st[q] + 1
+            if st[q] > THROW_LEN {
+                let x = st[q + 3]
+                let y = st[q + 4]
+                let what = st[q + 5]
+                st[q] = 0
+                if st[q + 6] == 0 {
+                    st[MISSED] = st[MISSED] + 1
+                    let bag = what == SCRAPS
+                    let room = if bag { count_of(st, BAG) < BAG_MAX } else { count_of(st, SCRAP) < SCRAP_MAX }
+                    if room { add(mut st, if bag { BAG } else { SCRAP }, x, y, if bag { 0 } else { what }) }
+                }
+            }
+        }
+    }
+    ev
+}
+
+/// The small bin comes off the dog's head and lies where it fell.
+fn unstick(mut st: [i32]) -> u32 {
+    if st[STUCK] == 0 { return 0 }
+    st[STUCK] = 0
+    let x = sim.clamp(st[X] / 256 + 20 * st[FACE], 40, WW - 40)
+    let y = sim.clamp(st[Y] / 256 - 20 * st[FACE], TOP + 8, BOTTOM - 8)
+    add(mut st, BASKET, x, y, st[FACE])
+    let q = find_kind(st, BASKET, x, y)
+    if q != 0 { st[q + 3] = 1 }
+    burst(mut st, 6, x, y, 22, 900, 420, 2)
+    sim.points(mut st, 30)
+    sim.EV_SMASH
+}
+
+/// The nearest bin, one that still stands if there is any. 0 without bins.
+fn find_bin(st: [i32]) -> u64 {
+    let best: i32 = 9999
+    let found: u64 = 0
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        if st[e] == sim.BIN || st[e] == BASKET {
+            let d = dist(st[e + 1] - st[OX] / 256, st[e + 2] - st[OY] / 256) + if st[e + 3] != 0 { 500 } else { 0 }
+            if d < best {
+                best = d
+                found = e
+            }
+        }
+    }
+    found
+}
+
+/// The end of a meal from a bag, off the ground, or out of a small bin.
+fn garbage(mut st: [i32], e: u64) -> u32 {
+    let kind = st[e]
+    let x = st[e + 1]
+    let y = st[e + 2]
+    st[sim.ACT] = 0
+    st[sim.DIRT] = std.num.min(st[sim.DIRT] + (if kind == SCRAP { 3 } else { 14 }), 100)
+    if kind == SCRAP {
+        remove(mut st, e)
+        st[CHEW_T] = 70
+        sim.points(mut st, 15)
+        return sim.EV_TRICK | sim.EV_CHOMP
+    }
+    st[sim.N_BINS] = st[sim.N_BINS] + 1
+    st[BELLY] = std.num.min(st[BELLY] + 1, 2)
+    st[CHEW_T] = 160
+    trouble(mut st)
+    mess(mut st, 5)
+    sim.points(mut st, 30)
+    for color: i32 in [5i32, 6, 7, 8] { burst(mut st, 3, x, y, 10, 900, 420, color) }
+    if kind == BAG {
+        st[e + 3] = 1
+        st[e + 4] = st[FACE]
+        return sim.EV_TRICK | sim.EV_RUSTLE | turn_up_bone(mut st, x, y, 30)
+    }
+    // the last crumb was right at the bottom
+    remove(mut st, e)
+    st[STUCK] = STUCK_LEN
+    st[STUCKS] = st[STUCKS] + 1
+    sim.EV_TRICK | sim.EV_SMASH
+}

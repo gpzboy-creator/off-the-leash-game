@@ -1,0 +1,828 @@
+/// The dog: what its buttons would do here, and everything that it does.
+namespace town
+
+/// What stays on the coat after a shake: a little, and more with every shake, so that
+/// the dog shows what it has been up to. Only a swim washes it off.
+fn stays(st: [i32], least: i32) -> i32 { least + std.num.min(st[SHAKES] * 4, 14) }
+
+/// Decide what the buttons do here: sets CTX and TARGET, and SPOT.
+fn context(mut st: [i32]) {
+    let x = st[X] / 256
+    let y = st[Y] / 256
+    let best: i32 = 42
+    let target: i32 = 0
+    let what: i32 = 0
+    let crowd = false
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        let kind = st[e]
+        if kind != 0 && st[e + 3] == 0 {
+            let d = dist(st[e + 1] - x, st[e + 2] - y)
+            if kind == sim.PERSON && d < 74 { crowd = true }
+            let use = use_of(kind)
+            // the small things only when there is nothing better
+            let d = if kind == SCRAP { d + 14 } else { d }
+            if use != 0 && d < best && !(use == sim.WALLOW && st[sim.DIRT] >= 80) {
+                best = d
+                target = e.to_i32()
+                what = use
+            }
+        }
+    }
+    let dirty = st[sim.DIRT]
+    // fresh from the water, a shake comes before anything else
+    if ((dirty >= 45 && crowd) || st[SOAK] > 60 || (st[SOAK] > 30 && crowd)) && st[WET] == 0 {
+        what = sim.SHAKE
+        target = 0
+    } else if what == 0 {
+        what = if st[WET] == 0 && (dirty >= 60 || st[LEAVES] > 30 || st[SOAK] > 24) { sim.SHAKE } else { sim.BARK }
+    }
+    if st[LEASH] == 1 && what != sim.SHAKE && what != sim.WALLOW {
+        what = sim.BARK
+        target = 0
+    }
+    // a full mouth has one thing on its mind
+    if st[BONE] == 1 && st[WET] == 0 {
+        target = 0
+        what = if decent(x, y) { sim.BURY } else { sim.BARK }
+    }
+    // nothing better to do, and it has to go
+    if what == sim.BARK && st[BONE] == 0 && st[BELLY] > 0 && st[WET] == 0 { what = sim.POOP }
+    // from inside a bush there is only barking
+    if st[HIDDEN] == 1 || st[HOP_T] > 0 {
+        what = sim.BARK
+        target = 0
+    }
+    // something on the head
+    if what == sim.BARK && st[BONE] == 0 && st[PEEL] == 1 && st[HIDDEN] == 0 && st[HOP_T] == 0 && st[WET] == 0 { what = sim.SHAKE }
+    // with a bin on the head nothing else works
+    if st[STUCK] > 0 {
+        what = sim.SHAKE
+        target = 0
+    }
+    // on soft ground a dog can always dig
+    if what == sim.BARK && st[HIDDEN] == 0 && st[HOP_T] == 0 && st[WET] == 0 && st[BONE] == 0 && soft(x, y) { what = sim.DIG }
+    st[sim.CTX] = what
+    st[TARGET] = target
+    st[SPOT] = if st[WET] == 1 || st[HIDDEN] == 1 || st[HOP_T] > 0 { 0 } else { find_spot(st) }
+}
+
+fn begin(mut st: [i32], what: i32) {
+    let what_at: i32 = if what == sim.PEE { st[SPOT] } else if what == sim.BARK { 0 } else { st[TARGET] }
+    st[sim.ACT] = what
+    st[sim.LOOK] = 0
+    st[sim.ACT_T] = 0
+    st[sim.WANT] = 0
+    st[sim.ACT_E] = what_at
+    st[SHAKE_MUD] = st[sim.DIRT]
+    st[SHAKE_WET] = st[SOAK]
+    if what_at == 0 { return }
+    let t = what_at.to_u64()
+    // left or right in the picture
+    let toward: i32 = if (st[X] - st[Y]) / 256 <= st[t + 1] - st[t + 2] { 1 } else { -1 }
+    // at a tree or a hydrant the dog turns its back
+    if what == sim.PEE { st[FACE] = 0 - toward } else if what != sim.WALLOW { st[FACE] = toward }
+}
+
+fn bark(mut st: [i32]) -> u32 {
+    let t = st[sim.ACT_T]
+    if t == sim.WOOF_1 { st[sim.N_BARKS] = st[sim.N_BARKS] + 1 }
+    if t == sim.WOOF_1 && st[BONE] == 1 {
+        // never bark with your mouth full
+        st[BONE] = 0
+        let bx = sim.clamp(st[X] / 256 + 18 * st[FACE], 30, WW - 30)
+        let by = sim.clamp(st[Y] / 256 - 18 * st[FACE], TOP + 4, BOTTOM - 4)
+        drop_bone(mut st, bx, by, st[FACE])
+    }
+    let ev: u32 = 0
+    if t == sim.WOOF_1 || t == sim.WOOF_2 { ev = sim.EV_BARK | noise(mut st, 170) }
+    if t < sim.WOOF_1 { return ev }
+    let reach = (t - sim.WOOF_1) * 7 + 30
+    let birds: i32 = 0
+    let folk: i32 = 0
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        let d = dist(st[e + 1] - st[X] / 256, st[e + 2] - st[Y] / 256)
+        if st[e + 3] == 0 && d < std.num.min(reach, 170) {
+            if st[e] == sim.PIGEON {
+                fly_off(mut st, e)
+                birds += 1
+            } else if st[e] == sim.PERSON && st[e + 4] < sim.FOLK {
+                st[e + 4] = st[e + 4] + sim.FOLK
+                st[e + 5] = 30
+                folk += 1
+            }
+        }
+    }
+    if birds + folk == 0 { return ev }
+    trouble(mut st)
+    mess(mut st, birds + folk * 2)
+    sim.points(mut st, 10 * (birds + folk))
+    st[sim.N_BIRDS] = st[sim.N_BIRDS] + birds
+    st[sim.N_SCARED] = st[sim.N_SCARED] + folk
+    if birds > 0 { ev | sim.EV_BIRDS } else { ev }
+}
+
+/// She follows her nose to the newest mark, the faster the more marks there are.
+/// Once impressed she comes to the dog itself.
+fn follow_nose(mut st: [i32]) {
+    if st[HERE] == 0 { return }
+    let near_dog = dist(st[X] / 256 - st[HX], st[Y] / 256 - st[HY])
+    let last = st[LAST].to_u64()
+    let mine = st[HERE] == 1
+    let tx: i32 = if mine { st[X] / 256 } else { st[last + 1] - 15 }
+    let ty: i32 = if mine { st[Y] / 256 } else { st[last + 2] + 15 }
+    let gx = tx - st[HX]
+    let gy = ty - st[HY]
+    // not impressed yet: she sits and watches when the dog comes close
+    if (!mine && near_dog < 64) || dist(gx, gy) < (if mine { 40 } else { 5 }) {
+        st[HWALK] = 0
+        return
+    }
+    let pace = std.num.min(190 + st[MARKS] * 22, 400)
+    let far = std.num.max(dist(gx - gy, (gx + gy) * 2 / 3), 1)
+    st[HFX] = st[HFX] + gx * pace / far
+    st[HFY] = st[HFY] + gy * pace / far
+    st[HX] = st[HFX] / 256
+    st[HY] = st[HFY] / 256
+    st[HWALK] = if gx >= gy { 1 } else { -1 }
+    let down = (gx + gy) * 2 / 3
+    st[HVIEW] = if sim.abs(down) * 2 < sim.abs(gx - gy) { 0 } else if down < 0 { 1 } else { 2 }
+}
+
+/// Take off for a spot on the map, in px.
+fn leap(mut st: [i32], x: i32, y: i32) {
+    st[HOP_T] = HOP_LEN
+    st[HOP_DX] = (x * 256 - st[X]) / HOP_LEN
+    st[HOP_DY] = (y * 256 - st[Y]) / HOP_LEN
+    st[VX] = 0
+    st[VY] = 0
+    st[PUSH] = 0
+    st[sim.LOOK] = 0
+    if x - y != st[X] / 256 - st[Y] / 256 { st[FACE] = if x - y > st[X] / 256 - st[Y] / 256 { 1 } else { -1 } }
+}
+
+/// One frame in the air, into the bush or out of it.
+fn hop(mut st: [i32]) -> u32 {
+    st[HOP_T] = st[HOP_T] - 1
+    st[X] = st[X] + st[HOP_DX]
+    st[Y] = st[Y] + st[HOP_DY]
+    st[sim.STILL] = 0
+    let k = HOP_LEN - st[HOP_T]
+    st[sim.Y] = 256 * 30 * k * st[HOP_T] * 4 / (HOP_LEN * HOP_LEN)
+    if st[HOP_T] > 0 { return 0 }
+    st[sim.Y] = 0
+    st[sim.STILL] = 1
+    let x = st[X] / 256
+    let y = st[Y] / 256
+    if st[HIDDEN] == 1 { splash_up(mut st, 2, x, y, 30) } else { burst(mut st, 5, x, y, 12, 700, 100, 7) }
+    sim.EV_RUSTLE
+}
+
+/// Inside: only the eyes show. A push on the stick leaps out that way, with a coat
+/// full of leaves.
+fn lurk(mut st: [i32], sx: i32, sy: i32) -> u32 {
+    st[sim.STILL] = 1
+    let len = dist(sx, sy)
+    if len < 50 {
+        st[PUSH] = 0
+        return 0
+    }
+    st[PUSH] = st[PUSH] + 1
+    if st[PUSH] < 10 { return 0 }
+    let down = sy * 3 / 4
+    let mx = down + sx / 2
+    let my = down - sx / 2
+    let m = std.num.max(dist(mx, my), 1)
+    let x = st[X] / 256
+    let y = st[Y] / 256
+    // the way of the stick first, then a little to the side, then farther round
+    for turn_by: i32 in [0i32, 24, -24, 48, -48, 80, -80, 128] {
+        let c = draw.wave(turn_by + 64)
+        let s = draw.wave(turn_by)
+        let lx = x + (mx * c - my * s) / 256 * 40 / m
+        let ly = y + (my * c + mx * s) / 256 * 40 / m
+        if free(st, lx, ly) {
+            leap(mut st, lx, ly)
+            st[HIDDEN] = 0
+            st[LEAVES] = 100
+            splash_up(mut st, 2, x, y, 34)
+            burst(mut st, 5, x, y, 26, 1100, 260, 7)
+            return sim.EV_RUSTLE
+        }
+    }
+    0
+}
+
+fn splatter(mut st: [i32]) -> u32 {
+    let count: i32 = 0
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        if st[e] == sim.PERSON && st[e + 3] == 0 && dist(st[e + 1] - st[X] / 256, st[e + 2] - st[Y] / 256) < 100 {
+            st[e + 3] = 1
+            count += 1
+        }
+    }
+    // Mud in the owner's eyes buys time.
+    if dist(st[OX] / 256 - st[X] / 256, st[OY] / 256 - st[Y] / 256) < 90 {
+        st[sim.OWNER_T] = 200
+        st[OMUD] = 100
+        st[ALERT] = 0
+        st[OMODE] = 2
+        st[OT] = 60
+    }
+    if count == 0 { return 0 }
+    st[sim.N_PEOPLE] = st[sim.N_PEOPLE] + count
+    trouble(mut st)
+    mess(mut st, 7 * count)
+    sim.points(mut st, 40 * count)
+    sim.EV_SPLAT | noise(mut st, 140)
+}
+
+/// Water over everybody around: they jump, and the pigeons are off.
+fn shower(mut st: [i32]) -> u32 {
+    let hers = douse(mut st, 90)
+    let folk: i32 = 0
+    let birds: i32 = 0
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        if st[e + 3] == 0 && dist(st[e + 1] - st[X] / 256, st[e + 2] - st[Y] / 256) < 90 {
+            if st[e] == sim.PIGEON {
+                fly_off(mut st, e)
+                birds += 1
+            } else if st[e] == sim.PERSON {
+                if st[e + 4] < sim.FOLK { st[e + 4] = st[e + 4] + sim.FOLK }
+                st[e + 5] = 45
+                splash_up(mut st, 1, st[e + 1], st[e + 2], 26)
+                folk += 1
+            }
+        }
+    }
+    if folk + birds == 0 { return hers }
+    trouble(mut st)
+    mess(mut st, birds + folk * 4)
+    sim.points(mut st, 10 * birds + 25 * folk)
+    st[sim.N_BIRDS] = st[sim.N_BIRDS] + birds
+    st[sim.N_SCARED] = st[sim.N_SCARED] + folk
+    if birds > 0 { sim.EV_BIRDS | sim.EV_SPLASH } else { sim.EV_SPLASH }
+}
+
+/// One frame of the current mischief.
+fn mischief(mut st: [i32], held: bool) -> u32 {
+    let act = st[sim.ACT]
+    if act == sim.BARK || act == sim.SHAKE { return noisy(mut st, act) }
+    if act == sim.POOP { return squat(mut st, held) }
+    if act == sim.BURY { return bury(mut st) }
+    if act == sim.DIG && st[sim.ACT_E] == 0 { return dig_hole(mut st) }
+    at_a_thing(mut st, act, held)
+}
+
+/// Barking and shaking run by themselves.
+fn noisy(mut st: [i32], act: i32) -> u32 {
+    let ev: u32 = 0
+    st[sim.ACT_T] = st[sim.ACT_T] + 1
+    let t = st[sim.ACT_T]
+    if act == sim.BARK {
+        ev = bark(mut st)
+        if t >= sim.BARK_LEN { st[sim.ACT] = 0 }
+        return ev
+    }
+    let x = st[X] / 256
+    let y = st[Y] / 256
+    if t == 2 { ev = sim.EV_SHAKE }
+    let mud = stays(st, 30)
+    let greens = stays(st, 15)
+    if t == 5 || t == 14 || t == 23 {
+        if st[sim.DIRT] > mud { splash_up(mut st, 0, x, y, 20) }
+        if st[LEAVES] > greens { splash_up(mut st, 2, x, y, 20) }
+        if st[SOAK] > 22 { splash_up(mut st, 1, x, y, 20) }
+    }
+    if t > 4 {
+        if st[LEAVES] > greens { st[LEAVES] = std.num.max(st[LEAVES] - 5, greens) }
+        if st[SOAK] > 22 { st[SOAK] = std.num.max(st[SOAK] - 4, 22) }
+    }
+    if t == 12 && st[PEEL] == 1 {
+        // off it flies
+        st[PEEL] = 0
+        let px = sim.clamp(x + 20 * st[FACE], 40, WW - 40)
+        let py = sim.clamp(y - 20 * st[FACE], TOP + 8, BOTTOM - 8)
+        for n: u64 in 0..PROP_N {
+            // one at a time is dangerous enough
+            let e = PROPS + n * PROP_W
+            if st[e] == SKIN_OF { remove(mut st, e) }
+        }
+        add(mut st, SKIN_OF, px, py, st[FACE])
+        let q = find_kind(st, SKIN_OF, px, py)
+        if q != 0 { st[q + 5] = 30 }
+        ev = ev | sim.EV_PLOP
+    }
+    if t == 12 { ev = ev | unstick(mut st) }
+    if t == 12 && st[SHAKE_WET] > 30 { ev = ev | shower(mut st) }
+    if t == 12 && st[SHAKE_MUD] >= 45 { ev = ev | splatter(mut st) }
+    if st[sim.DIRT] > mud { st[sim.DIRT] = std.num.max(st[sim.DIRT] - 4, mud) }
+    if t >= 34 {
+        st[sim.ACT] = 0
+        st[SHAKES] = st[SHAKES] + 1
+    }
+    return ev
+}
+
+/// Sniff, go round once, and then. Unless she is looking.
+fn squat(mut st: [i32], held: bool) -> u32 {
+    let ev: u32 = 0
+    st[sim.ACT_T] = st[sim.ACT_T] + 1
+    let t = st[sim.ACT_T]
+    let here_x = st[X] / 256
+    let here_y = st[Y] / 256
+    let fine = decent(here_x, here_y)
+    if t > SNIFF && t <= CIRCLE {
+        // once round, slowly: this has to be the right spot
+        let a = (t - SNIFF) * 256 / (CIRCLE - SNIFF)
+        let vx = draw.wave(a) * 5 / 8
+        let vy = draw.wave(a + 64) * 5 / 8
+        st[X] = st[X] + vx
+        st[Y] = st[Y] + vy
+        face(mut st, vx - vy, (vx + vy) * 2 / 3)
+        st[sim.PHASE] = (st[sim.PHASE] + 1500) % 65536
+        st[sim.GAIT] = (st[sim.GAIT] + 750) % 65536
+    }
+    if t == CIRCLE + 1 { st[sim.LOOK] = 0 }
+    if t > SNIFF + 14 && t < POOP_LEN - 6 && !fine && watching(st) {
+        // not on the pavement! not in the restaurant!
+        st[sim.ACT] = 0
+        st[sim.LOOK] = 0
+        st[NOPE] = st[NOPE] + 1
+        if st[LEASH] == 1 {
+            let ex = st[OX] - st[X]
+            let ey = st[OY] - st[Y]
+            st[VX] = ex / 9
+            st[VY] = ey / 9
+            look_at_dog(mut st, 256)
+        }
+        return sim.EV_HUH
+    }
+    if t >= POOP_LEN && !fine {
+        // nobody saw it
+        st[BONUS] = st[BONUS] + 1
+        sim.points(mut st, 260)
+        mess(mut st, 12)
+        ev = sim.EV_SAUSAGE
+    }
+    if t >= POOP_LEN {
+        st[sim.ACT] = 0
+        st[BELLY] = st[BELLY] - 1
+        st[POOPS] = st[POOPS] + 1
+        let px = st[X] / 256 - 9 * st[FACE]
+        let py = st[Y] / 256 + 9 * st[FACE]
+        add(mut st, POO, px, py, 0)
+        trouble(mut st)
+        mess(mut st, 6)
+        sim.points(mut st, 40)
+        return ev | sim.EV_TRICK | sim.EV_PLOP
+    }
+    // past the sniffing it goes on by itself; the stick still walks away
+    if !held && t > 10 && t <= SNIFF { st[sim.ACT] = 0 }
+    return 0
+}
+
+/// Look around, dig, drop the bone in, cover it.
+fn bury(mut st: [i32]) -> u32 {
+    st[sim.ACT_T] = st[sim.ACT_T] + 1
+    let t = st[sim.ACT_T]
+    let hx = st[X] / 256 + 9 * st[FACE]
+    let hy = st[Y] / 256 - 9 * st[FACE]
+    // is anybody looking? there? and there?
+    if t == 14 || t == 28 { st[FACE] = 0 - st[FACE] }
+    if t > LOOK_OUT && t < SCOOP && t % 7 == 0 {
+        burst(mut st, 5, hx - 9 * st[FACE], hy + 9 * st[FACE], 5, 900, 420, 5)
+        return sim.EV_DIG
+    }
+    if t > COVER && t % 9 == 0 { burst(mut st, 3, hx, hy, 3, 300, 160, 5) }
+    if t < BURY_LEN { return 0 }
+    st[sim.ACT] = 0
+    st[BONE] = 0
+    st[BURIED] = st[BURIED] + 1
+    add(mut st, MOUND, hx, hy, 0)
+    st[sim.DIRT] = std.num.min(st[sim.DIRT] + 10, 100)
+    trouble(mut st)
+    // on its own ground a bone is worth twice as much
+    let q = land_at(hx, hy)
+    let home = q >= 0 && st[LAND + q.to_u64()] == 1
+    sim.points(mut st, if home { 300 } else { 150 })
+    return sim.EV_TRICK | sim.EV_SAUSAGE
+}
+
+/// A hole in the grass, just because.
+fn dig_hole(mut st: [i32]) -> u32 {
+    let ev: u32 = 0
+    // a hole in the grass, just because
+    st[sim.ACT_T] = st[sim.ACT_T] + 1
+    let t = st[sim.ACT_T]
+    let hx = st[X] / 256 + 7 * st[FACE]
+    let hy = st[Y] / 256 - 7 * st[FACE]
+    if t % 8 == 0 {
+        burst(mut st, 5, hx - 9 * st[FACE], hy + 9 * st[FACE], 6, 900, 420, 5)
+        ev = sim.EV_DIG
+    }
+    if t < HOLE_LEN { return ev }
+    st[sim.ACT] = 0
+    // six at most: the oldest is filled in
+    let k = st[HOLES]
+    st[HOLES] = k + 1
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        if st[e] == HOLE && st[e + 4] <= k - 6 { remove(mut st, e) }
+    }
+    add(mut st, HOLE, hx, hy, k)
+    // now and then somebody was here before
+    ev = ev | turn_up_bone(mut st, hx, hy, 18)
+    st[sim.DIRT] = std.num.min(st[sim.DIRT] + 12, 100)
+    trouble(mut st)
+    mess(mut st, 2)
+    sim.points(mut st, 10)
+    return ev | sim.EV_TRICK
+}
+
+/// Every fifth of a second at a thing: noise, and bits of it in the air.
+fn keeps_at_it(mut st: [i32], act: i32, e: u64) -> u32 {
+    let ev: u32 = 0
+    let t = st[sim.ACT_T]
+    let x = st[e + 1]
+    let y = st[e + 2]
+    sim.points(mut st, 10)
+    if act == sim.EAT {
+        ev = sim.EV_CHOMP
+        let color = 5 + sim.roll(mut st, 4)
+        burst(mut st, 4, x - 12 * st[FACE], y + 12 * st[FACE], 6, 420, 330, color)
+        st[sim.DIRT] = std.num.min(st[sim.DIRT] + 4, 100)
+    } else if act == sim.DIG {
+        // earth and petals all over the street
+        ev = if t % 36 == 0 { sim.EV_DIG | sim.EV_SMASH | noise(mut st, 90) } else { sim.EV_DIG }
+        let v = st[e + 4]
+        burst(mut st, 12, x - 9 * st[FACE], y + 9 * st[FACE], 4, 1200, 520, 5)
+        burst(mut st, 7, x, y, 8, 1100, 620, petal(v, 0))
+        burst(mut st, 7, x, y, 8, 1100, 620, petal(v, 1))
+        burst(mut st, 2, x, y, 8, 1000, 560, 7)
+        // the ground shakes a little
+        st[CAMY] = st[CAMY] + 3 * 256
+        if t % 24 == 0 { splash_up(mut st, 0, x - 8 * st[FACE], y + 8 * st[FACE], 16) }
+        st[sim.DIRT] = std.num.min(st[sim.DIRT] + 7, 100)
+    } else if act == sim.WALLOW {
+        ev = sim.EV_SQUELCH
+    } else if act == sim.PEE {
+        ev = sim.EV_PEE
+    } else {
+        ev = sim.EV_CHOMP
+    }
+    ev
+}
+
+/// Done: what it is worth, what it leaves behind and who heard it.
+fn pays_off(mut st: [i32], act: i32, e: u64) -> u32 {
+    let ev: u32 = 0
+    let x = st[e + 1]
+    let y = st[e + 2]
+    let who: u64 = match act {
+        1 => sim.N_BINS,
+        2 => sim.N_ROLLS,
+        5 => sim.N_DIGS,
+        6 => sim.N_STEALS,
+        _ => sim.N_PEES,
+    }
+    st[who] = st[who] + 1
+    if act != sim.PEE { st[e + 3] = 1 }
+    st[sim.ACT] = 0
+    if act == sim.EAT {
+        st[CHEW_T] = 260
+        st[PEEL] = 1
+        ev = ev | turn_up_bone(mut st, x, y, 80)
+    }
+    if act == sim.DIG { ev = ev | uproot(mut st, e) }
+    if act == sim.PEE && st[e] == sim.PERSON {
+        // on a leg, of all things. If he liked her, now a little less
+        let man = st[e + 4] % sim.FOLK % 4
+        if (man == BOSS || man == TOURIST) && st[MATE] == 0 {
+            let h = HEARTS + (man - BOSS).to_u64()
+            let k = KINDS + (man - BOSS).to_u64()
+            if st[h] > 0 {
+                st[h] = st[h] - 1
+                st[k] = st[k] & (st[k] - 1)
+            }
+        }
+        st[e + 5] = 60
+        if st[e + 4] < sim.FOLK { st[e + 4] = st[e + 4] + sim.FOLK }
+        st[sim.N_SCARED] = st[sim.N_SCARED] + 1
+        mess(mut st, 6)
+        sim.points(mut st, 50)
+    }
+    if act == sim.PEE {
+        st[PEED] = st[PEED] + 1
+        st[danger.BLADDER] = std.num.max(st[danger.BLADDER] - danger.MARK_COST, 0)
+    }
+    if act == sim.EAT || act == sim.STEAL { st[BELLY] = std.num.min(st[BELLY] + 1, 2) }
+    if act == sim.PEE {
+        ev = ev | claim(mut st, e, 1)
+        if is_post(st[e]) { st[LAST] = e.to_i32() }
+    }
+    trouble(mut st)
+    let mess_made: i32 = match act {
+        1 => 9,
+        2 => 5,
+        5 => 7,
+        6 => 11,
+        _ => 4,
+    }
+    mess(mut st, mess_made)
+    let worth: i32 = if act == sim.STEAL { 60 } else { 30 }
+    sim.points(mut st, worth)
+    ev = ev | sim.EV_TRICK
+    // what is a picnic without a steak
+    if act == sim.STEAL { ev = ev | sim.EV_STEAL | noise(mut st, 140) | turn_up_bone(mut st, x, y, 100) }
+    ev
+}
+
+/// The rest happens at a thing: walk to it, then hold on.
+fn at_a_thing(mut st: [i32], act: i32, held: bool) -> u32 {
+    let ev: u32 = 0
+    // The rest happens at a thing: walk to it, then hold on.
+    let e = st[sim.ACT_E].to_u64()
+    let raid = act == sim.EAT
+    let fallen = raid && st[sim.ACT_T] >= RAID_CRASH
+    // the bin comes down where the dog stood
+    let now = st[sim.ACT_T]
+    let off: i32 = if raid && now >= RAID_TIP {
+        -46
+    } else if act == sim.PEE {
+        wide(st[e])
+    } else if st[e] == SCRAP || st[e] == BASKET || st[e] == BAG {
+        -20
+    } else {
+        stand(act)
+    }
+    let aside = off * st[FACE] / 2
+    let gx = st[e + 1] + aside - st[X] / 256
+    let gy = st[e + 2] - aside - st[Y] / 256
+    if sim.abs(gx) > 1 || sim.abs(gy) > 1 {
+        st[X] = st[X] + sim.clamp(gx * 60, -640, 640)
+        st[Y] = st[Y] + sim.clamp(gy * 60, -460, 460)
+        // small steps must still arrive
+        if sim.abs(gx) < 5 { st[X] = st[X] + sim.clamp(gx, -1, 1) * 128 }
+        if sim.abs(gy) < 5 { st[Y] = st[Y] + sim.clamp(gy, -1, 1) * 128 }
+        st[sim.PHASE] = (st[sim.PHASE] + 2400) % 65536
+        return 0
+    }
+    st[sim.ACT_T] = st[sim.ACT_T] + 1
+    let t = st[sim.ACT_T]
+    let x = st[e + 1]
+    let y = st[e + 2]
+    if act == sim.WALLOW {
+        st[sim.DIRT] = std.num.min(st[sim.DIRT] + 2, 100)
+        if t % 14 == 10 {
+            splash_up(mut st, 0, x, y, 12)
+            if dist(st[OX] / 256 - x, st[OY] / 256 - y) < 62 { st[OMUD] = std.num.min(st[OMUD] + 30, 100) }
+        }
+    }
+    if act == sim.PEE && t % 3 == 0 { burst(mut st, 1, st[X] / 256 - 9 * st[FACE], st[Y] / 256 + 9 * st[FACE], 12, 60, 0, 1) }
+    if raid && t == RAID_CRASH {
+        // e + 4 remembers which way it lies
+        st[e + 3] = 1
+        st[e + 4] = st[FACE]
+        ev = sim.EV_SMASH | noise(mut st, 120)
+        for color: i32 in [5i32, 6, 7, 8] { burst(mut st, 3, x - 9 * st[FACE], y + 9 * st[FACE], 8, 620, 420, color) }
+    }
+    if raid && t < RAID_CRASH {
+        // rocking it: claws on the lid
+        if t == 24 || t == 34 { ev = sim.EV_RUSTLE }
+    } else if raid && t >= RAID_IN && t < RAID_OUT && t % 9 == 0 {
+        // only the tail is outside, and garbage comes flying past it
+        ev = if t % 18 == 0 { sim.EV_CHOMP } else { sim.EV_RUSTLE }
+        let color = 5 + sim.roll(mut st, 4)
+        if t > RAID_IN + 30 { burst(mut st, 5, x - 14 * st[FACE], y + 14 * st[FACE], 14, 900, 460, color) }
+        st[sim.DIRT] = std.num.min(st[sim.DIRT] + 4, 100)
+    } else if t % 12 == 0 {
+        ev = keeps_at_it(mut st, act, e)
+    }
+    // once it is down it is down: letting go only ends the meal
+    let small = act == sim.STEAL && (st[e] == SCRAP || st[e] == BASKET || st[e] == BAG)
+    if small && st[e] != SCRAP && t % 8 == 0 { burst(mut st, 3, x - 8 * st[FACE], y + 8 * st[FACE], 10, 800, 420, 5 + t / 8 % 4) }
+    if small && t >= (if st[e] == BAG { TEAR_LEN } else if st[e] == BASKET { RAID_TIP } else { SNACK_LEN }) { return ev | garbage(mut st, e) }
+    if (t >= length_of(act) && !small) || (fallen && !held && t > RAID_OUT + 6) {
+        ev = ev | pays_off(mut st, act, e)
+    } else if act == sim.DIG && !held && t > 30 {
+        // one paw in is enough: the bed is a ruin
+        st[sim.ACT_T] = DIG_LEN - 1
+    } else if !held && t > 10 && !fallen && !(raid && t >= RAID_TIP) {
+        // Let go early: the thing stays, for another try.
+        st[sim.ACT] = 0
+    }
+    ev
+}
+
+/// Trouble has its rewards: with `chance` percent a bone comes flying out of it.
+fn turn_up_bone(mut st: [i32], x: i32, y: i32, chance: i32) -> u32 {
+    if sim.roll(mut st, 100) >= chance { return 0 }
+    let lying: i32 = 0
+    for n: u64 in 0..PROP_N { if st[PROPS + n * PROP_W] == BONE_AT { lying += 1 } }
+    if lying >= 3 { return 0 }
+    let way: i32 = if sim.roll(mut st, 2) == 0 { 1 } else { -1 }
+    for k: i32 in [way, 0 - way, 0] {
+        let bx = x + 26 * k
+        let by = y - 26 * k
+        if free(st, bx, by) && !in_pond(bx, by) {
+            drop_bone(mut st, bx, by, if k == 0 { way } else { k })
+            return sim.EV_BONE
+        }
+    }
+    0
+}
+
+fn drop_bone(mut st: [i32], x: i32, y: i32, way: i32) {
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        if st[e] == 0 {
+            for i: u64 in 0..PROP_W { st[e + i] = 0 }
+            st[e] = BONE_AT
+            st[e + 1] = x
+            st[e + 2] = y
+            st[e + 4] = way
+            st[e + 5] = 30
+            return
+        }
+    }
+}
+
+/// How many bones in the ground she thinks a serious dog should have.
+pub fn bones_wanted(st: [i32]) -> i32 { std.num.min(1 + st[sim.ROUND], 4) }
+
+/// What a bed hides: a broken pipe, an old bone, or only earth. Petals stick to the coat.
+fn uproot(mut st: [i32], e: u64) -> u32 {
+    let x = st[e + 1]
+    let y = st[e + 2]
+    st[LEAVES] = std.num.min(st[LEAVES] + 45, 100)
+    splash_up(mut st, 0, x, y, 18)
+    let ev: u32 = sim.EV_SMASH
+    // whoever stands by gets it in the face
+    for n: u64 in 0..PROP_N {
+        let q = PROPS + n * PROP_W
+        if st[q] == sim.PERSON && st[q + 3] == 0 && dist(st[q + 1] - x, st[q + 2] - y) < 60 {
+            st[q + 3] = 1
+            st[sim.N_PEOPLE] = st[sim.N_PEOPLE] + 1
+            ev = ev | sim.EV_SPLAT
+        }
+    }
+    let luck = sim.roll(mut st, 3)
+    if luck == 0 {
+        st[e + 5] = 540
+        return ev | sim.EV_SPLASH | turn_up_bone(mut st, x, y, 40)
+    }
+    ev | turn_up_bone(mut st, x, y, 65)
+}
+
+/// A broken pipe: everybody near it gets soaked, the dog as well.
+fn spray(mut st: [i32], e: u64) -> u32 {
+    let x = st[e + 1]
+    let y = st[e + 2]
+    let t = st[e + 5]
+    st[e + 5] = t - 1
+    if t % 3 == 0 { burst(mut st, 2, x, y, 8, 330, 700, 4) }
+    if t % 26 == 0 { splash_up(mut st, 1, x, y, 30) }
+    if t % 20 != 0 { return 0 }
+    if st[WET] == 0 && dist(st[X] / 256 - x, st[Y] / 256 - y) < 26 { st[SOAK] = 100 }
+    if dist(st[OX] / 256 - x, st[OY] / 256 - y) < 44 {
+        if st[OSOAK] < 40 { st[sim.OWNER_T] = std.num.max(st[sim.OWNER_T], 64) }
+        st[OSOAK] = 100
+    }
+    for n: u64 in 0..PROP_N {
+        let q = PROPS + n * PROP_W
+        if st[q] == sim.PERSON && st[q + 5] == 0 && dist(st[q + 1] - x, st[q + 2] - y) < 44 {
+            st[q + 5] = 45
+            if st[q + 4] < sim.FOLK {
+                st[q + 4] = st[q + 4] + sim.FOLK
+                st[sim.N_SCARED] = st[sim.N_SCARED] + 1
+                mess(mut st, 3)
+                sim.points(mut st, 25)
+            }
+        }
+    }
+    if t % 40 == 0 { sim.EV_SPLASH } else { 0 }
+}
+
+fn walk(mut st: [i32], sx: i32, sy: i32) -> u32 {
+    let ev: u32 = 0
+    let top: i32 = if st[FLOOR] == 1 {
+        // she is heavier with every bucket of sand
+        440 - st[PILE] / 8
+    } else if st[LEASH] == 1 {
+        match st[LEAN] {
+            1 => 230,
+            2 => 300,
+            _ => 420,
+        }
+    } else if st[LEASH] == 2 && st[st[ANCHOR].to_u64() + 3] != 0 && dist((st[X] - st[ANX]) / 256, (st[Y] - st[ANY]) / 256) > ROPE - 6 {
+        430
+    } else if st[WET] == 1 {
+        TOP_SPEED * 6 / 10
+    } else {
+        TOP_SPEED
+    }
+    let len = std.num.max(dist(sx, sy), 1)
+    let push = std.num.min(len, 110)
+    // the stick points in the picture; turn that into a direction on the map
+    let right: i32 = if len < 16 { 0 } else { sx * push / len * top / 110 }
+    let down: i32 = if len < 16 { 0 } else { sy * push / len * top * 3 / 440 }
+    let wx = down + right / 2
+    let wy = down - right / 2
+    // quick off the mark, a little slide at the end: a clumsy dog
+    st[VX] = st[VX] + (wx - st[VX]) / 7
+    st[VY] = st[VY] + (wy - st[VY]) / 7
+    if len < 16 && sim.abs(st[VX]) < 24 { st[VX] = 0 }
+    if len < 16 && sim.abs(st[VY]) < 24 { st[VY] = 0 }
+    if sim.abs(right) > 60 { st[FACE] = if right > 0 { 1 } else { -1 } }
+    let x = st[X]
+    let y = st[Y]
+    let stuck = !free(st, x / 256, y / 256)
+    if stuck || free(st, (x + st[VX]) / 256, y / 256) { st[X] = x + st[VX] } else { st[VX] = 0 }
+    if stuck || free(st, st[X] / 256, (y + st[VY]) / 256) { st[Y] = y + st[VY] } else { st[VY] = 0 }
+    st[X] = sim.clamp(st[X], 25 * 256, (WW - 25) * 256)
+    st[Y] = sim.clamp(st[Y], (TOP + 1) * 256, (BOTTOM - 1) * 256)
+    let v = dist(st[VX] - st[VY], (st[VX] + st[VY]) * 2 / 3)
+    st[sim.STILL] = if v < 40 { 1 } else { 0 }
+    st[sim.PHASE] = (st[sim.PHASE] + v * 6) % 65536
+    st[sim.GAIT] = (st[sim.GAIT] + v * 3) % 65536
+    if st[sim.ACT] != 0 {
+        st[sim.LOOK] = 0
+    } else if len >= 16 {
+        face(mut st, sx, sy)
+    }
+
+    let wet: i32 = if in_pond(st[X] / 256, st[Y] / 256) { 1 } else { 0 }
+    if wet == 1 && v > 60 && st[sim.TICK] % 6 == 0 { burst(mut st, 2, st[X] / 256, st[Y] / 256, 4, 500, 150, 4) }
+    if wet != st[WET] {
+        ev = ev | sim.EV_SPLASH
+        let px = st[X] / 256
+        let py = st[Y] / 256
+        splash_up(mut st, 3, px, py, 14)
+        ev = ev | douse(mut st, 62)
+    }
+    if wet == 1 {
+        st[SOAK] = 100
+        st[LEAVES] = std.num.max(st[LEAVES] - 1, 0)
+    }
+    if wet == 1 && st[sim.DIRT] > 0 { st[sim.DIRT] = st[sim.DIRT] - 1 }
+    st[WET] = wet
+    ev | bump(mut st, v)
+}
+
+/// Things that break or fly when the dog runs into them.
+fn bump(mut st: [i32], v: i32) -> u32 {
+    let x = st[X] / 256
+    let y = st[Y] / 256
+    let ev: u32 = 0
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        let kind = st[e]
+        let dx = sim.abs(st[e + 1] - x)
+        let dy = sim.abs(st[e + 2] - y)
+        if kind == BONE_AT && st[BONE] == 0 && st[e + 5] == 0 && dx < 15 && dy < 15 && (st[sim.ACT] == 0 || st[sim.ACT] == sim.SHAKE) {
+            remove(mut st, e)
+            st[BONE] = 1
+            st[FOUND] = st[FOUND] + 1
+            sim.points(mut st, 30)
+            ev = ev | sim.EV_BONE
+        }
+        if kind == BUSH && st[LEASH] == 0 && dx < 17 && dy < 17 && st[HIDDEN] == 0 && st[sim.ACT] == 0 {
+            leap(mut st, st[e + 1], st[e + 2])
+            st[HIDDEN] = 1
+            ev = ev | sim.EV_RUSTLE
+        }
+        if kind == BED && st[e + 3] == 0 && dx < 16 && dy < 18 && v > 160 && st[sim.TICK] % 7 == 0 && st[sim.ACT] == 0 {
+            // petals fly where it runs through
+            burst(mut st, 2, x, y, 8, 500, 320, petal(st[e + 4], st[sim.TICK] % 2))
+            if st[LEAVES] < 30 { st[LEAVES] = st[LEAVES] + 4 }
+        }
+        if st[e + 3] == 0 {
+            if kind == sim.PIGEON && dx < 24 && dy < 24 && v > 120 {
+                fly_off(mut st, e)
+                st[sim.N_BIRDS] = st[sim.N_BIRDS] + 1
+                mess(mut st, 1)
+                sim.points(mut st, 5)
+                st[STREAK] = 0
+                ev = ev | sim.EV_BIRDS
+            }
+            if (kind == sim.POTS || (kind == sim.TABLE && st[LEASH] == 0)) && dx < 17 && dy < 17 && v > 60 {
+                st[e + 3] = 1
+                st[sim.N_SMASH] = st[sim.N_SMASH] + 1
+                trouble(mut st)
+                mess(mut st, 5)
+                sim.points(mut st, 20)
+                let color: i32 = if kind == sim.POTS { 6 } else { 2 }
+                burst(mut st, 7, st[e + 1], st[e + 2], 10, 700, 250, color)
+                burst(mut st, 4, st[e + 1], st[e + 2], 14, 600, 300, 7)
+                let bx = st[e + 1]
+                let by = st[e + 2]
+                ev = ev | sim.EV_SMASH | noise(mut st, 130) | turn_up_bone(mut st, bx, by, 22)
+            }
+        }
+    }
+    ev
+}

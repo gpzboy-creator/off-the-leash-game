@@ -1,0 +1,199 @@
+/// People who meet by accident, fall over, and fall in love.
+namespace town
+
+/// Does she run into somebody she would like a word with?
+fn meets(mut st: [i32]) -> bool {
+    if st[CHAT_CD] > 0 || st[TENSION] > 0 { return false }
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        if st[e] == sim.PERSON && st[e + 3] == 0 && st[e + 5] == 0 && st[MATE] != e.to_i32() && dist(st[e + 1] - st[OX] / 256, st[e + 2] - st[OY] / 256) < 48 {
+            st[CHAT_T] = 260 + sim.roll(mut st, 220)
+            st[CHAT_E] = e.to_i32()
+            st[CHAT_CD] = 1100
+            return true
+        }
+    }
+    false
+}
+
+/// Somebody goes flying. `how` is the kind of accident, for a man next to her.
+fn tumble(mut st: [i32], e: u64, how: i32) -> u32 {
+    if how != 0 && dist(st[e + 1] - st[OX] / 256, st[e + 2] - st[OY] / 256) < 46 && accident(mut st, e, how) { return sim.EV_HIT }
+    st[e + 5] = TIPSY + 100
+    if st[e + 4] < sim.FOLK { st[e + 4] = st[e + 4] + sim.FOLK }
+    st[sim.N_SCARED] = st[sim.N_SCARED] + 1
+    let x = st[e + 1]
+    let y = st[e + 2]
+    burst(mut st, 5, x, y, 10, 600, 300, 2)
+    trouble(mut st)
+    mess(mut st, 5)
+    sim.points(mut st, 60)
+    sim.EV_HIT
+}
+
+/// Two people on the ground, nose to nose. The first time it is an accident, the
+/// second a coincidence, the third is love, and love lets go of a leash. The same
+/// accident twice is only clumsy.
+fn accident(mut st: [i32], e: u64, how: i32) -> bool {
+    let who = st[e + 4] % sim.FOLK % 4
+    if st[e] != sim.PERSON || st[MATE] != 0 || st[CRASH_T] > 0 || (who != BOSS && who != TOURIST) { return false }
+    let h = HEARTS + (who - BOSS).to_u64()
+    let k = KINDS + (who - BOSS).to_u64()
+    if st[k] & how != 0 {
+        st[AGAIN] = st[AGAIN] + 1
+        return false
+    }
+    st[k] = st[k] | how
+    st[h] = st[h] + 1
+    st[FLOOR] = 0
+    st[PILE] = 0
+    st[CHAT_T] = 0
+    st[CALM] = 300
+    st[CRASH_T] = CRASH_LEN
+    st[CRASH_E] = e.to_i32()
+    st[FALL_T] = FALL_LEN
+    st[sim.OWNER_T] = 0
+    st[BEND_T] = 0
+    st[STRIDE] = 0
+    st[LEAN] = 0
+    st[WIND] = 0
+    // she from the left, he from the right
+    st[ODX] = 181
+    st[ODY] = -181
+    st[e + 1] = st[OX] / 256 + 20
+    st[e + 2] = st[OY] / 256 - 20
+    st[e + 3] = 0
+    st[e + 5] = TIPSY + 100
+    st[e + 6] = -1
+    let x = st[OX] / 256 + 10
+    let y = st[OY] / 256 - 10
+    burst(mut st, 9, x, y, 12, 800, 360, 3)
+    burst(mut st, 6, x, y, 12, 800, 360, 2)
+    trouble(mut st)
+    mess(mut st, 4)
+    sim.points(mut st, 100 * st[h])
+    true
+}
+
+/// The frames after an accident, and the walks of a couple.
+fn romance(mut st: [i32]) -> u32 {
+    if st[ROPED] > 0 { st[ROPED] = st[ROPED] - 1 }
+    if st[CRASH_T] > 0 {
+        st[CRASH_T] = st[CRASH_T] - 1
+        let e = st[CRASH_E].to_u64()
+        let t = st[CRASH_T]
+        if t < CRASH_LEN - FALL_LEN {
+            // up again, a little closer than before
+            st[e + 1] = st[OX] / 256 + 12
+            st[e + 2] = st[OY] / 256 - 12
+            st[e + 5] = STANDS
+        }
+        let who = st[e + 4] % sim.FOLK % 4
+        if t > 0 || st[HEARTS + (who - BOSS).to_u64()] < 3 { return 0 }
+        // love
+        st[MATE] = e.to_i32()
+        for n: u64 in 0..PROP_N {
+            // there is only one of him from now on
+            let q = PROPS + n * PROP_W
+            if q != e && st[q] == sim.PERSON && st[q + 4] % sim.FOLK % 4 == who { remove(mut st, q) }
+        }
+        mess(mut st, 15)
+        sim.points(mut st, 500)
+        if st[LEASH] != 0 {
+            snap(mut st)
+            return sim.EV_SNAP
+        }
+        return 0
+    }
+    if st[MATE] == 0 { return 0 }
+    // at her side, wherever she goes
+    let e = st[MATE].to_u64()
+    if st[e + 3] != 0 { st[e + 3] = 0 }
+    if st[e + 5] > TIPSY { return 0 }
+    let gx = st[OX] / 256 + 12 - st[e + 1]
+    let gy = st[OY] / 256 - 12 - st[e + 2]
+    let far = dist(gx, gy)
+    if far > 3 {
+        let step_by = std.num.min(far, if far > 40 { 3 } else { 2 })
+        st[e + 1] = st[e + 1] + gx * step_by / far
+        st[e + 2] = st[e + 2] + gy * step_by / far
+        st[e + 6] = if gx >= gy { 1 } else { -1 }
+        st[e + 5] = 0
+    } else {
+        st[e + 5] = STANDS
+    }
+    0
+}
+
+/// On the walk, a man she might like is in the neighborhood of her.
+pub fn fancied(st: [i32], e: u64) -> bool {
+    let who = st[e + 4] % sim.FOLK % 4
+    st[LEASH] == 1 && st[MATE] == 0 && st[CRASH_T] == 0 && (who == BOSS || who == TOURIST) && dist(st[e + 1] - st[OX] / 256, st[e + 2] - st[OY] / 256) < 130
+}
+
+/// What a leash with a dog on its end does to people: a taut one trips whoever walks
+/// through it, a dragged owner runs into them, and once around the two of them ties
+/// them together.
+fn matchmaker(mut st: [i32], pulling: bool) -> u32 {
+    if st[CRASH_T] > 0 || st[LOOP] != 0 || st[DAZED] > 0 || st[FLY_T] > 0 {
+        st[WIND] = 0
+        return 0
+    }
+    let ox = st[OX] / 256
+    let oy = st[OY] / 256
+    let ex = st[X] / 256 - ox
+    let ey = st[Y] / 256 - oy
+    let long = std.num.max(dist(ex, ey), 1)
+    let taut = long > ROPE * 3 / 4
+    let near: u64 = 0
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        if st[e] == sim.PERSON && (st[e + 5] == 0 || st[e + 5] == STANDS || st[e + 5] == STANDS - 1) && st[e + 3] == 0 {
+            let px = st[e + 1] - ox
+            let py = st[e + 2] - oy
+            let d = dist(px, py)
+            let who = st[e + 4] % sim.FOLK % 4
+            if d < 46 && (who == BOSS || who == TOURIST) && st[MATE] == 0 { near = e }
+            // how far along the leash, and how far from it; whoever stands right next to
+            // her gets wrapped instead
+            let along = (px * ex + py * ey) / long
+            let off = sim.abs(px * ey - py * ex) / long
+            if st[CALM] == 0 && taut && along > 27 && along < long - 8 && off < 6 && st[FLOOR] == 0 && (pulling || dist(st[VX], st[VY]) > 60 || st[STRIDE] == 1) {
+                // pulled toward her
+                st[CALM] = 260
+                st[e + 1] = ox + px / 2
+                st[e + 2] = oy + py / 2
+                return tumble(mut st, e, TRIP)
+            }
+            if st[FLOOR] == 1 && st[FALL_T] == 0 && d < 20 && dist(st[VX], st[VY]) > 60 { return tumble(mut st, e, PLOW) }
+        }
+    }
+    let at = eighth(ex, ey)
+    let turned = (at - st[WIND_AT] + 12) % 8 - 4
+    st[WIND_AT] = at
+    if near == 0 {
+        st[WIND] = 0
+        return 0
+    }
+    if st[FLOOR] == 1 {
+        st[WIND] = 0
+        return 0
+    }
+    if turned == 1 || turned == -1 { st[WIND] = st[WIND] + turned }
+    // it slips down again when the dog stops
+    if st[WIND] != 0 && st[sim.TICK] % 75 == 0 { st[WIND] = st[WIND] - st[WIND] / sim.abs(st[WIND]) }
+    if sim.abs(st[WIND]) > 2 {
+        // every loop pulls him closer
+        st[near + 5] = STANDS
+        st[near + 6] = -1
+        let ax = ox + 12 - st[near + 1]
+        let ay = oy - 12 - st[near + 2]
+        st[near + 1] = st[near + 1] + sim.clamp(ax, -1, 1)
+        st[near + 2] = st[near + 2] + sim.clamp(ay, -1, 1)
+        st[ODX] = 181
+        st[ODY] = -181
+    }
+    if sim.abs(st[WIND]) < 9 { return 0 }
+    st[ROPED] = CRASH_LEN
+    if accident(mut st, near, WRAP) { sim.EV_HIT | sim.EV_BOUNCE } else { 0 }
+}

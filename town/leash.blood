@@ -1,0 +1,730 @@
+/// The walk: who pulls whom, what she is dragged into, the table, and how it ends.
+namespace town
+
+/// Begin with a walk: the dog on the leash, the owner on her round.
+pub fn go_for_a_walk(mut st: [i32]) {
+    st[LEASH] = 1
+    st[BELLY] = 1
+    st[X] = 384 * 256
+    st[Y] = 378 * 256
+    st[OX] = 418 * 256
+    st[OY] = 362 * 256
+    st[OMODE] = 0
+}
+
+/// The walk: she goes her round and the leash is short. Pull away from her and she
+/// pulls back, heels in the ground, for as long as she can; then she goes down, once,
+/// and the dog runs on with her behind it. Do nothing and she tows the dog.
+fn led(mut st: [i32], sx: i32, sy: i32) -> u32 {
+    let ev: u32 = 0
+    let act = st[sim.ACT]
+    let busy = act != 0 && act != sim.BARK && act != sim.SHAKE
+    let len = dist(sx, sy)
+    let mx = sy * 3 / 4 + sx / 2
+    let my = sy * 3 / 4 - sx / 2
+    around(mut st)
+    // behind a trunk the leash is shorter, and pulls from there
+    let bent = st[LOOP] != 0
+    let hook = st[LOOP].to_u64()
+    let hook_x: i32 = if bent { st[hook + 1] * 256 } else { st[OX] }
+    let hook_y: i32 = if bent { st[hook + 2] * 256 } else { st[OY] }
+    let used: i32 = if bent { dist((hook_x - st[OX]) / 16, (hook_y - st[OY]) / 16) + sim.abs(st[LOOP_T]) * 3 } else { 0 }
+    let px = (st[X] - hook_x) / 16
+    let py = (st[Y] - hook_y) / 16
+    let blind = st[HAT] == 1
+    let hard_pull = !busy && len > 40 && dist(px, py) + used > ROPE * 16 - 48 && mx * (px / 16) + my * (py / 16) > 0
+    let pulling = hard_pull && !blind && st[DAZED] == 0 && st[FLY_T] == 0
+    if st[CALM] > 0 { st[CALM] = st[CALM] - 1 }
+    if st[CHAT_CD] > 0 { st[CHAT_CD] = st[CHAT_CD] - 1 }
+    // she gets better at it for a while after a fall
+    let grows: i32 = if st[CALM] > 0 && st[sim.TICK] % 2 == 0 { 0 } else { 1 }
+    st[TENSION] = if pulling && st[FLOOR] == 0 { std.num.min(st[TENSION] + grows, 100) } else { std.num.max(st[TENSION] - 3, 0) }
+    st[LEAN] = 0
+    st[STRIDE] = 0
+    if st[FALL_T] > 0 { st[FALL_T] = st[FALL_T] - 1 }
+    if st[CRASH_T] > 0 {
+        // looking at somebody
+    } else if st[FLY_T] > 0 || st[DAZED] > 0 {
+        // birds and stars
+    } else if blind {
+        grope(mut st)
+    } else if st[FLOOR] == 1 {
+        ev = on_the_floor(mut st, pulling, len > 40)
+    } else if sim.abs(st[WIND]) > 2 {
+        // or at a leash that goes round and round
+    } else if st[sim.OWNER_T] > 0 {
+        st[sim.OWNER_T] = st[sim.OWNER_T] - 1
+    } else if st[BEND_T] > 0 {
+        ev = bend(mut st)
+    } else if st[COFFEE] == 2 {
+        ev = tie(mut st)
+    } else if st[TOSS_T] > 0 {
+        ev = to_the_bin(mut st)
+    } else if pulling {
+        st[LEAN] = 1
+        if st[TENSION] > 25 { st[CHAT_T] = 0 }
+        if st[TENSION] >= 100 { ev = goes_down(mut st) }
+    } else if st[CHAT_T] > 0 {
+        talk(mut st)
+    } else if !busy && st[CARRY] == 1 {
+        ev = to_the_bin(mut st)
+    } else if !busy && st[COFFEE] == 1 {
+        for_coffee(mut st)
+    } else if !busy {
+        let round: [i32; 18] = [700, 350, 900, 355, 945, 500, 740, 592, 480, 590, 200, 590, 240, 350, 420, 385, 560, 420]
+        let poo = find_poo(st, 4000)
+        let k = (st[STOP] % 9 * 2).to_u64()
+        let tx: i32 = if poo != 0 { st[poo + 1] - 6 } else { round[k] }
+        let ty: i32 = if poo != 0 { st[poo + 2] + 6 } else { round[k + 1] }
+        let gx = tx - st[OX] / 256
+        let gy = ty - st[OY] / 256
+        if poo == 0 && meets(mut st) {
+            talk(mut st)
+        } else if dist(gx, gy) < 7 {
+            if poo != 0 { st[BEND_T] = BEND_LEN } else { st[STOP] = st[STOP] + 1 }
+        } else {
+            stroll(mut st, gx, gy, if poo != 0 { 240 } else { 190 })
+            turn(mut st, gx, gy, 20)
+        }
+    }
+    if st[LEAN] > 0 || st[FLOOR] == 1 { look_at_dog(mut st, 60) }
+
+    // the leash does not stretch: who gives way?
+    let ex = (st[X] - st[OX]) / 16
+    let ey = (st[Y] - st[OY]) / 16
+    let d = std.num.max(dist(ex, ey), 1)
+    if bent {
+        ev = ev | hauled(mut st, hook, hard_pull, busy)
+    } else if d > ROPE * 16 {
+        let over = d - ROPE * 16
+        let hx = ex * over / d * 16
+        let hy = ey * over / d * 16
+        if st[FLOOR] == 1 && st[CRASH_T] == 0 {
+            st[OX] = st[OX] + hx
+            st[OY] = st[OY] + hy
+            heap_up(mut st, over)
+        } else if busy {
+            st[OX] = st[OX] + hx
+            st[OY] = st[OY] + hy
+        } else {
+            // in a tug of war both move a little: she slides, the dog scrapes
+            let hers: i32 = if st[LEAN] == 1 { 3 } else if blind { 5 } else { 0 }
+            st[OX] = st[OX] + hx * hers / 5
+            st[OY] = st[OY] + hy * hers / 5
+            st[X] = st[X] - hx * (5 - hers) / 5
+            st[Y] = st[Y] - hy * (5 - hers) / 5
+            if st[LEAN] == 1 && st[sim.TICK] % 9 == 0 {
+                let x = st[OX] / 256
+                let y = st[OY] / 256
+                if !hard(x, y) { burst(mut st, 1, x, y, 2, 300, 120, if sandy(x, y) { 0 } else { 5 }) }
+            }
+            if len < 16 {
+                // towed: trot after her
+                st[sim.STILL] = 0
+                st[sim.PHASE] = (st[sim.PHASE] + over * 80) % 65536
+                st[sim.GAIT] = (st[sim.GAIT] + over * 40) % 65536
+                face(mut st, 0 - ex + ey, (0 - ex - ey) * 2 / 3)
+            }
+        }
+    }
+
+    // all done: time for a coffee. If she never gets to it the leash gives by itself.
+    if st[PEED] > 0 && st[BINNED] > 0 && st[TOSS_T] == 0 {
+        if st[COFFEE] == 0 { st[COFFEE] = 1 }
+        st[LOOSE_T] = st[LOOSE_T] + 1
+        if st[LOOSE_T] > 2400 && st[COFFEE] < 2 {
+            snap(mut st)
+            ev = ev | sim.EV_SNAP
+        }
+    }
+    ev = ev | knock(mut st)
+    if st[LET_GO] > 0 {
+        st[LET_GO] = st[LET_GO] - 1
+        if st[LET_GO] == 0 {
+            snap(mut st)
+            return ev | sim.EV_SNAP
+        }
+    }
+    ev | trip_over(mut st) | matchmaker(mut st, pulling)
+}
+
+/// Does the leash catch on a trunk, and is it still caught?
+fn around(mut st: [i32]) {
+    let ox = st[OX] / 256
+    let oy = st[OY] / 256
+    let ex = st[X] / 256 - ox
+    let ey = st[Y] / 256 - oy
+    let long = std.num.max(dist(ex, ey), 1)
+    if st[LOOP] == 0 {
+        if st[LOOP_CD] > 0 { st[LOOP_CD] = st[LOOP_CD] - 1 }
+        if long < 26 || st[LOOP_CD] > 0 || st[FLY_T] > 0 || st[CRASH_T] > 0 { return }
+        for n: u64 in 0..PROP_N {
+            let e = PROPS + n * PROP_W
+            if st[e] == TREE || st[e] == sim.HYDRANT {
+                let px = st[e + 1] - ox
+                let py = st[e + 2] - oy
+                let along = (px * ex + py * ey) / long
+                if along > 10 && along < long - 10 && sim.abs(px * ey - py * ex) / long < 5 {
+                    st[LOOP] = e.to_i32()
+                    st[LOOP_S] = 0
+                    st[LOOP_A] = bend_at(st, e)
+                    st[LOOP_T] = st[LOOP_A]
+                }
+            }
+        }
+        return
+    }
+    let e = st[LOOP].to_u64()
+    let now = bend_at(st, e)
+    let step_by = (now - st[LOOP_A] + 640) % 256 - 128
+    st[LOOP_A] = now
+    st[LOOP_T] = st[LOOP_T] + step_by
+    if st[LOOP_S] == 0 && sim.abs(st[LOOP_T]) > 10 { st[LOOP_S] = if st[LOOP_T] > 0 { 1 } else { -1 } }
+    let off = sim.abs((st[e + 1] - ox) * ey - (st[e + 2] - oy) * ex) / long
+    if (st[LOOP_S] == 0 && off > 6) || (st[LOOP_S] != 0 && st[LOOP_T] * st[LOOP_S] < 3) || (st[e] != TREE && st[e] != sim.HYDRANT) { st[LOOP] = 0 }
+}
+
+/// How sharply it bends there, -128 to 127.
+fn bend_at(st: [i32], e: u64) -> i32 {
+    let to_dog = angle((st[X] - st[e + 1] * 256) / 16, (st[Y] - st[e + 2] * 256) / 16)
+    let from_her = angle((st[e + 1] * 256 - st[OX]) / 16, (st[e + 2] * 256 - st[OY]) / 16)
+    (to_dog - from_her + 640) % 256 - 128
+}
+
+/// Too short around a trunk: a dog that pulls hauls her to it, or she reels in the dog.
+priv fn hauled(mut st: [i32], e: u64, pulls: bool, busy: bool) -> u32 {
+    let hx = st[e + 1] * 256
+    let hy = st[e + 2] * 256
+    let ax = (hx - st[OX]) / 16
+    let ay = (hy - st[OY]) / 16
+    let bx = (st[X] - hx) / 16
+    let by = (st[Y] - hy) / 16
+    let a = std.num.max(dist(ax, ay), 1)
+    let b = std.num.max(dist(bx, by), 1)
+    let over = a + b + sim.abs(st[LOOP_T]) * 3 - ROPE * 16
+    if over <= 0 { return 0 }
+    if (pulls || busy) && st[DAZED] == 0 && st[FLY_T] == 0 {
+        // she comes, whether she likes it or not
+        let go = std.num.min(over, if st[FLOOR] == 1 || st[HAT] == 1 { 40 } else { 26 })
+        if a > 14 * 16 {
+            st[OX] = st[OX] + ax * go / a * 16
+            st[OY] = st[OY] + ay * go / a * 16
+            if st[FLOOR] == 1 { heap_up(mut st, go) } else if st[sim.TICK] % 6 == 0 {
+                let x = st[OX] / 256
+                let y = st[OY] / 256
+                burst(mut st, 1, x, y, 2, 300, 120, if hard(x, y) { 2 } else { 5 })
+            }
+        } else {
+            return knocked(mut st, HIT_TREE, e)
+        }
+        over = over - go
+    }
+    if over > 0 {
+        let back = std.num.min(over, 60)
+        if b > 20 * 16 {
+            st[X] = st[X] - bx * back / b * 16
+            st[Y] = st[Y] - by * back / b * 16
+        } else if !pulls && sim.abs(st[LOOP_T]) < 56 {
+            // nearly straight: it slides off
+            st[LOOP] = 0
+            st[LOOP_CD] = 40
+        } else if !pulls {
+            // round the trunk, the way it came
+            let turn_by: i32 = if st[LOOP_T] > 0 { -1 } else { 1 }
+            st[X] = st[X] - by * turn_by * 40 / b * 16
+            st[Y] = st[Y] + bx * turn_by * 40 / b * 16
+        }
+    }
+    0
+}
+
+/// With a bin on the head: arms out, and off in some direction.
+fn grope(mut st: [i32]) {
+    let a = draw.wave(st[sim.TICK] / 3) / 2 + st[HAT_T] / 5
+    let gx = draw.wave(a + 64)
+    let gy = draw.wave(a)
+    stroll(mut st, gx, gy, 120)
+    turn(mut st, gx, gy, 14)
+}
+
+/// Dragged along on her belly, or blind on her feet, she meets what stands around.
+fn knock(mut st: [i32]) -> u32 {
+    if st[KNOCK_CD] > 0 { return 0 }
+    let sliding = st[FLOOR] == 1 && st[FALL_T] == 0
+    if !(sliding || st[HAT] == 1) || st[CRASH_T] > 0 || st[FLY_T] > 0 || st[DAZED] > 0 || st[sim.STILL] == 1 { return 0 }
+    let x = st[OX] / 256
+    let y = st[OY] / 256
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        let kind = st[e]
+        let dx = sim.abs(st[e + 1] - x)
+        let dy = sim.abs(st[e + 2] - y)
+        if (kind == TREE || kind == sim.HYDRANT) && dx < 13 && dy < 13 { return knocked(mut st, HIT_TREE, e) }
+        if (kind == BASKET && st[HAT] == 0 && st[e + 3] == 0 && dx < 13 && dy < 13) || (kind == sim.BIN && st[HAT] == 0 && st[e + 3] == 0 && dx < 18 && dy < 18) { return knocked(mut st, HIT_BIN, e) }
+        if kind == sim.BENCH && dx < 15 && dy < 27 { return knocked(mut st, HIT_BENCH, e) }
+        if kind == sim.POTS && st[HAT] == 0 && st[e + 3] == 0 && dx < 21 && dy < 21 { return knocked(mut st, HIT_POTS, e) }
+    }
+    0
+}
+
+/// Bonk. Each thing has its own way; after a few different ones she lets go.
+fn knocked(mut st: [i32], how: i32, e: u64) -> u32 {
+    let x = st[e + 1]
+    let y = st[e + 2]
+    let ev = sim.EV_HIT
+    st[KNOCK_CD] = 70
+    st[KNOCK_K] = how
+    st[KNOCK_C] = st[KNOCK_C] + 1
+    st[FLOOR] = 0
+    st[FALL_T] = 0
+    st[TENSION] = 0
+    st[CHAT_T] = 0
+    st[LEAN] = 0
+    st[STRIDE] = 0
+    st[CALM] = 200
+    st[sim.OWNER_T] = 0
+    if how == HIT_TREE {
+        st[DAZED] = 100
+        st[LOOP] = 0
+        // out of the trunk, on her side of it
+        let ax = st[OX] / 256 - x
+        let ay = st[OY] / 256 - y
+        let a = std.num.max(dist(ax, ay), 1)
+        st[OX] = (x + ax * 15 / a) * 256
+        st[OY] = (y + ay * 15 / a) * 256
+        if st[e] == TREE {
+            splash_up(mut st, 2, x, y, 60)
+            burst(mut st, 14, x, y, 70, 700, 60, 7)
+        } else {
+            splash_up(mut st, 3, x, y, 20)
+            burst(mut st, 14, x, y, 26, 700, 900, 4)
+            st[OSOAK] = 90
+        }
+    } else if how == HIT_BIN {
+        st[HAT] = 1
+        st[HAT_T] = 420
+        remove(mut st, e)
+        burst(mut st, 7, x, y, 20, 800, 360, 1)
+        burst(mut st, 7, x, y, 20, 800, 360, 2)
+        st[OMUD] = std.num.max(st[OMUD], 40)
+        ev = ev | sim.EV_SMASH | turn_up_bone(mut st, x, y, 22)
+    } else if how == HIT_BENCH {
+        // over it, heels over head
+        let ax = (st[X] - st[OX]) / 256
+        let ay = (st[Y] - st[OY]) / 256
+        let a = std.num.max(dist(ax, ay), 1)
+        st[FLY_T] = FLY_LEN
+        st[FLY_X] = ax * 256 * 48 / a / FLY_LEN
+        st[FLY_Y] = ay * 256 * 48 / a / FLY_LEN
+        burst(mut st, 5, x, y, 12, 600, 300, 5)
+    } else {
+        st[HAT] = 2
+        st[HAT_T] = 900
+        st[DAZED] = 60
+        st[e + 3] = 1
+        st[sim.N_SMASH] = st[sim.N_SMASH] + 1
+        burst(mut st, 8, x, y, 12, 900, 380, 6)
+        burst(mut st, 6, x, y, 14, 700, 380, 3)
+        ev = ev | sim.EV_SMASH
+    }
+    trouble(mut st)
+    mess(mut st, 6)
+    sim.points(mut st, 80)
+    if st[KNOCKS] & how == 0 {
+        st[KNOCKS] = st[KNOCKS] | how
+        st[KNOCK_N] = st[KNOCK_N] + 1
+        if st[KNOCK_N] >= ENOUGH - st[TIRED] && st[LEASH] == 1 { st[LET_GO] = 50 }
+    }
+    ev
+}
+
+/// Stars, hats and flights run out by themselves, on the leash or off it.
+fn recover(mut st: [i32]) -> u32 {
+    if st[KNOCK_CD] > 0 { st[KNOCK_CD] = st[KNOCK_CD] - 1 }
+    if st[DAZED] > 0 { st[DAZED] = st[DAZED] - 1 }
+    if st[FLY_T] > 0 {
+        st[FLY_T] = st[FLY_T] - 1
+        st[OX] = sim.clamp(st[OX] + st[FLY_X], 26 * 256, (WW - 26) * 256)
+        st[OY] = sim.clamp(st[OY] + st[FLY_Y], (TOP + 2) * 256, (BOTTOM - 2) * 256)
+        if st[FLY_T] == 0 {
+            st[DAZED] = 70
+            let x = st[OX] / 256
+            let y = st[OY] / 256
+            burst(mut st, 9, x, y, 3, 800, 300, if hard(x, y) { 2 } else { 5 })
+            return sim.EV_HIT
+        }
+    }
+    if st[HAT_T] > 0 {
+        st[HAT_T] = st[HAT_T] - 1
+        if st[HAT_T] == 0 { return hat_off(mut st) }
+    }
+    0
+}
+
+/// The bin comes off, and lies where she stands.
+fn hat_off(mut st: [i32]) -> u32 {
+    let was = st[HAT]
+    st[HAT] = 0
+    st[HAT_T] = 0
+    if was != 1 { return 0 }
+    let x = st[OX] / 256 + 16
+    let y = st[OY] / 256 + 10
+    add(mut st, BASKET, x, y, 1)
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        if st[e] == BASKET && st[e + 1] == x && st[e + 2] == y { st[e + 3] = 1 }
+    }
+    burst(mut st, 5, x, y, 16, 600, 300, 2)
+    sim.EV_SMASH
+}
+
+/// The cord between them, for the eye.
+fn hang(mut st: [i32]) {
+    if st[LEASH] == 0 { return }
+    let table = st[LEASH] == 2
+    let ax: i32 = if table { st[ANX] } else { st[OX] }
+    let ay: i32 = if table { st[ANY] } else { st[OY] }
+    let foot_a = (ax + ay) / 2 + ORIGIN_Y * 256
+    let foot_b = (st[X] + st[Y]) / 2 + ORIGIN_Y * 256
+    let mid_a = ax - ay + ORIGIN_X * 256
+    let mid_b = st[X] - st[Y] + ORIGIN_X * 256
+    let toward: i32 = if mid_b >= mid_a { 1 } else { -1 }
+    let lies = st[FLOOR] == 1 && st[FALL_T] < 14
+    let hand_x: i32 = if table { 0 } else if lies || st[FLY_T] > 0 { toward * 20 } else { toward * 11 }
+    let hand_y: i32 = if table { 8 } else if st[FLY_T] > 0 { 9 + flight(st) } else if lies { if foot_b < foot_a { 13 } else { 3 } } else { 24 }
+    let side: i32 = if st[sim.LOOK] == 2 || st[sim.LOOK] == 3 { 0 } else { 9 }
+    let ends: [i32; 6] = [mid_a + hand_x * 256, foot_a - hand_y * 256, mid_b + st[FACE] * side * 256, foot_b - 17 * 256 - st[sim.Y], foot_a, foot_b]
+    let across = (ends[2] - ends[0]) / 256
+    let up = (ends[3] - ends[1]) / 256
+    let straight = dist(across, up)
+    // in the picture a leash along the street looks longer than one up the hill
+    let len = std.num.max(74, straight)
+    let pluck: i32 = if st[LEAN] > 0 && st[sim.TICK] % 5 == 0 { (if st[sim.TICK] % 10 == 0 { 1 } else { -1 }) * (300 + st[TENSION] * 9) } else { 0 }
+    let bend: i32 = 0
+    let tx: i32 = 0
+    let ty: i32 = 0
+    if st[LOOP] != 0 {
+        let e = st[LOOP].to_u64()
+        let a = dist(st[e + 1] - ax / 256, st[e + 2] - ay / 256)
+        let b = std.num.max(dist(st[e + 1] - st[X] / 256, st[e + 2] - st[Y] / 256), 1)
+        bend = sim.clamp(12 * a / (a + b), 1, 11)
+        tx = (st[e + 1] - st[e + 2] + ORIGIN_X) * 256
+        ty = ((st[e + 1] + st[e + 2]) / 2 + ORIGIN_Y - 13) * 256
+    }
+    cord.swing(mut st, ends, len, bend, tx, ty, pluck)
+}
+
+/// How high she flies, in px.
+pub fn flight(st: [i32]) -> i32 { (FLY_LEN - st[FLY_T]) * st[FLY_T] * 160 / (FLY_LEN * FLY_LEN) }
+
+/// Her strength is gone. Down she goes, and holds on.
+fn goes_down(mut st: [i32]) -> u32 {
+    st[FLOOR] = 1
+    st[FALL_T] = 34
+    st[SLACK_T] = 0
+    st[PILE] = 0
+    st[CHAT_T] = 0
+    st[STRIDE] = 0
+    let x = st[OX] / 256
+    let y = st[OY] / 256
+    burst(mut st, 8, x, y, 8, 700, 300, if hard(x, y) { 2 } else { 0 })
+    trouble(mut st)
+    mess(mut st, 5)
+    sim.points(mut st, 80)
+    sim.EV_HIT
+}
+
+/// Flat on her belly. She gets up when the leash hangs loose for a moment.
+priv fn on_the_floor(mut st: [i32], pulling: bool, busy: bool) -> u32 {
+    // a dog that only turns round is no rest
+    st[SLACK_T] = if pulling || st[FALL_T] > 0 { 0 } else if busy && st[sim.TICK] % 4 != 0 { st[SLACK_T] } else { st[SLACK_T] + 1 }
+    if st[SLACK_T] < 45 { return plowed(mut st) }
+    st[FLOOR] = 0
+    st[TENSION] = 0
+    st[CALM] = 300
+    st[sim.OWNER_T] = 46
+    let x = st[OX] / 256
+    let y = st[OY] / 256
+    if st[PILE] > 150 {
+        // and shakes half the playground out of her hair
+        burst(mut st, st[PILE] / 40 + 4, x, y, 16, 900, 420, if st[PILE_OF] == 1 { 0 } else { 5 })
+        st[OMUD] = std.num.min(st[OMUD] + 25, 100)
+    }
+    st[PILE] = 0
+    sim.EV_RUSTLE
+}
+
+/// What gathers on her on the way: sand and earth, never on stone, and water washes it off.
+fn heap_up(mut st: [i32], over: i32) {
+    let x = st[OX] / 256
+    let y = st[OY] / 256
+    if in_pond(x, y) {
+        st[PILE] = 0
+        return
+    }
+    if hard(x, y) { return }
+    st[PILE_OF] = if sandy(x, y) { 1 } else { 2 }
+    // full after about 250 px
+    st[PILE] = std.num.min(st[PILE] + over / 4 + 1, 1000)
+    if st[sim.TICK] % 5 == 0 { burst(mut st, 2, x, y, 6, 520, 260, if st[PILE_OF] == 1 { 0 } else { 5 }) }
+}
+
+/// What she runs over, lying down.
+fn plowed(mut st: [i32]) -> u32 {
+    let ev: u32 = 0
+    let x = st[OX] / 256
+    let y = st[OY] / 256
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        let kind = st[e]
+        if kind != 0 && st[e + 3] == 0 && sim.abs(st[e + 1] - x) < 20 && sim.abs(st[e + 2] - y) < 20 {
+            if (kind == sim.POTS && st[HAT] != 0) || kind == sim.TABLE || kind == BED || kind == PICNIC {
+                st[e + 3] = 1
+                st[sim.N_SMASH] = st[sim.N_SMASH] + 1
+                let ex = st[e + 1]
+                let ey = st[e + 2]
+                let v = st[e + 4]
+                burst(mut st, 8, ex, ey, 10, 900, 380, if kind == BED { petal(v, 0) } else { 6 })
+                trouble(mut st)
+                mess(mut st, 4)
+                sim.points(mut st, 30)
+                ev = ev | sim.EV_SMASH
+            } else if kind == sim.PIGEON {
+                fly_off(mut st, e)
+                st[sim.N_BIRDS] = st[sim.N_BIRDS] + 1
+                ev = ev | sim.EV_BIRDS
+            }
+        }
+    }
+    ev
+}
+
+/// To a table near the coffee cart, with the dog in tow.
+fn for_coffee(mut st: [i32]) {
+    let cart = find_kind(st, CART, 0, 0)
+    if cart == 0 { return }
+    let e = find_kind(st, sim.TABLE, st[cart + 1], st[cart + 2])
+    if e == 0 { return }
+    let gx = st[e + 1] - 4 - st[OX] / 256
+    let gy = st[e + 2] + 20 - st[OY] / 256
+    turn(mut st, gx, gy, 24)
+    if dist(gx, gy) < 12 {
+        st[ANCHOR] = e.to_i32()
+        st[e + 4] = 1
+        st[ANX] = st[e + 1] * 256
+        st[ANY] = st[e + 2] * 256
+        st[COFFEE] = 2
+        st[COFFEE_T] = 0
+    } else {
+        stroll(mut st, gx, gy, 215)
+    }
+}
+
+/// A quick knot around the leg of the table. What could go wrong?
+fn tie(mut st: [i32]) -> u32 {
+    st[COFFEE_T] = st[COFFEE_T] + 1
+    if st[COFFEE_T] < 60 { return 0 }
+    st[LEASH] = 2
+    st[COFFEE] = 3
+    st[COFFEE_T] = 0
+    st[TENSION] = 0
+    sim.EV_PICK
+}
+
+/// The owner while the dog is tied: to the cart, order, and then she turns around.
+fn order(mut st: [i32]) {
+    st[STRIDE] = 0
+    st[COFFEE_T] = st[COFFEE_T] + 1
+    if st[FALL_T] > 0 {
+        st[FALL_T] = st[FALL_T] - 1
+        return
+    }
+    if st[CRASH_T] > 0 { return }
+    if st[sim.OWNER_T] > 0 {
+        st[sim.OWNER_T] = st[sim.OWNER_T] - 1
+        return
+    }
+    if st[COFFEE] == 5 {
+        // after them, waving
+        let gx = (st[ANX] - st[OX]) / 256
+        let gy = (st[ANY] - st[OY]) / 256
+        turn(mut st, gx, gy, 40)
+        if dist(gx, gy) > 34 { stroll(mut st, gx, gy, 300) }
+        return
+    }
+    let e = find_kind(st, CART, 0, 0)
+    let gx = st[e + 1] - 6 - st[OX] / 256
+    let gy = st[e + 2] + 36 - st[OY] / 256
+    if st[COFFEE] == 3 && dist(gx, gy) > 8 {
+        turn(mut st, gx, gy, 24)
+        stroll(mut st, gx, gy, 200)
+    } else {
+        if st[COFFEE] == 3 { st[COFFEE_T] = 0 }
+        st[COFFEE] = 4
+        turn(mut st, 6, -36, 24)
+    }
+}
+
+/// The dog on a table instead of an owner. It holds, it wobbles, it comes along.
+fn tied(mut st: [i32], sx: i32, sy: i32) -> u32 {
+    let ev: u32 = 0
+    let a = st[ANCHOR].to_u64()
+    let down = st[a + 3] != 0
+    let len = dist(sx, sy)
+    let ex = (st[X] - st[ANX]) / 16
+    let ey = (st[Y] - st[ANY]) / 16
+    let d = std.num.max(dist(ex, ey), 1)
+    let mx = sy * 3 / 4 + sx / 2
+    let my = sy * 3 / 4 - sx / 2
+    let pulling = len > 40 && d > ROPE * 16 - 48 && mx * (ex / 16) + my * (ey / 16) > 0
+    st[TENSION] = if pulling { std.num.min(st[TENSION] + 2, 100) } else { std.num.max(st[TENSION] - 3, 0) }
+    st[LEAN] = if pulling && !down { 1 } else { 0 }
+    st[LOOSE_T] = st[LOOSE_T] + 1
+    if d > ROPE * 16 {
+        let over = d - ROPE * 16
+        let hx = ex * over / d * 16
+        let hy = ey * over / d * 16
+        if down {
+            // here it comes, bumping along
+            st[ANX] = st[ANX] + hx
+            st[ANY] = st[ANY] + hy
+            st[a + 1] = st[ANX] / 256
+            st[a + 2] = st[ANY] / 256
+            st[DRAGGED] = st[DRAGGED] + over
+            if st[sim.TICK] % 7 == 0 {
+                let ax = st[a + 1]
+                let ay = st[a + 2]
+                burst(mut st, 2, ax, ay, 2, 420, 160, if soft(ax, ay) { 7 } else { 0 })
+            }
+            if st[sim.TICK] % 14 == 0 { ev = sim.EV_RUSTLE }
+        } else {
+            st[X] = st[X] - hx
+            st[Y] = st[Y] - hy
+        }
+    }
+    if !down && st[TENSION] >= 64 {
+        st[a + 3] = 1
+        st[TOW_T] = 0
+        let ax = st[a + 1]
+        let ay = st[a + 2]
+        burst(mut st, 8, ax, ay, 14, 800, 300, 2)
+        burst(mut st, 5, ax, ay, 14, 700, 300, 1)
+        trouble(mut st)
+        mess(mut st, 6)
+        sim.points(mut st, 50)
+        st[sim.N_SMASH] = st[sim.N_SMASH] + 1
+        ev = sim.EV_SMASH
+    }
+    if down {
+        st[TOW_T] = st[TOW_T] + 1
+        ev = ev | plow(mut st, a)
+        // the coffee goes everywhere, and she with it
+        if st[COFFEE] < 5 && st[COFFEE] > 2 && st[TOW_T] > 40 {
+            st[COFFEE] = 5
+            st[sim.OWNER_T] = 70
+            st[OMUD] = std.num.max(st[OMUD], 60)
+            let ox = st[OX] / 256
+            let oy = st[OY] / 256
+            splash_up(mut st, 0, ox, oy, 28)
+            ev = ev | sim.EV_HUH
+        }
+        st[FRAY] = std.num.min(st[TOWED] * 16 + st[DRAGGED] / 160, 100)
+        if st[TOWED] >= 6 || st[DRAGGED] > 11000 || st[TOW_T] > 1100 {
+            snap(mut st)
+            return ev | sim.EV_SNAP
+        }
+    }
+    if st[LOOSE_T] > 5400 {
+        snap(mut st)
+        return ev | sim.EV_SNAP
+    }
+    ev
+}
+
+/// A table on a leash meets the neighborhood.
+fn plow(mut st: [i32], a: u64) -> u32 {
+    let ev: u32 = 0
+    let x = st[a + 1]
+    let y = st[a + 2]
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        let kind = st[e]
+        if e != a && kind != 0 && sim.abs(st[e + 1] - x) < 31 && sim.abs(st[e + 2] - y) < 31 {
+            let ex = st[e + 1]
+            let ey = st[e + 2]
+            if st[e + 3] == 0 && (kind == sim.TABLE || kind == sim.POTS || kind == sim.BIN || kind == BASKET || kind == BAG || kind == BED || kind == PICNIC) {
+                st[e + 3] = 1
+                if kind == sim.BIN || kind == BASKET || kind == BAG { st[e + 4] = 1 }
+                st[TOWED] = st[TOWED] + 1
+                st[sim.N_SMASH] = st[sim.N_SMASH] + 1
+                trouble(mut st)
+                mess(mut st, 5)
+                sim.points(mut st, 40)
+                burst(mut st, 7, ex, ey, 12, 900, 340, if kind == BED { petal(st[e + 4], 0) } else { 6 })
+                burst(mut st, 4, ex, ey, 12, 700, 300, if kind == BED { petal(st[e + 4], 1) } else { 2 })
+                ev = ev | sim.EV_SMASH
+            } else if kind == sim.PERSON && st[e + 5] < TIPSY {
+                ev = ev | tumble(mut st, e, SLIP)
+                st[TOWED] = st[TOWED] + 1
+            } else if kind == sim.PIGEON && st[e + 3] == 0 {
+                fly_off(mut st, e)
+                st[sim.N_BIRDS] = st[sim.N_BIRDS] + 1
+                ev = ev | sim.EV_BIRDS
+            }
+        }
+    }
+    ev
+}
+
+/// Caught is not the end: back on the leash, and the walk starts again. She keeps
+/// what she felt, the other dog forgets a little.
+pub fn on_the_leash_again(mut st: [i32]) {
+    for t: u64 in [sim.MODE, sim.Y, sim.VY, sim.FLIP, sim.STUN, sim.SAFE, sim.SQUASH, sim.ACT, sim.ACT_T, sim.OWNER_T, sim.WANT, sim.CAUGHT_T, sim.POP_T, sim.LOOK] { st[t] = 0 }
+    for t: u64 in [TENSION, LEAN, STOP, POOPS, PEED, PICKED, BEND_T, LOOSE_T, STRIDE, FRAY, CARRY, TOSS_T, BINNED, COFFEE, COFFEE_T, ANCHOR, TOWED, DRAGGED, TOW_T, FALL_T, FLOOR, PILE, CALM, CHAT_T, WIND, ALERT, OMODE, VX, VY, HIDDEN, HOP_T, PUSH, LOST, LOOP, DAZED, FLY_T, KNOCKS, KNOCK_N, KNOCK_CD, LET_GO] { st[t] = 0 }
+    let _ = hat_off(mut st)
+    st[danger.LIVES] = danger.HEARTS
+    st[danger.SHIELD] = 0
+    st[danger.OUCH_T] = 0
+    st[STUCK] = 0
+    st[LEASH] = 1
+    st[BELLY] = 1
+    st[sim.STILL] = 1
+    st[sim.COMBO] = 1
+    st[CHAOS] = std.num.min(st[CHAOS], 100) * 6 / 10
+    st[HERE] = 0
+    for n: u64 in 0..PROP_N {
+        // somebody has tidied up
+        let e = PROPS + n * PROP_W
+        if st[e] == sim.TABLE || st[e] == sim.BIN || st[e] == sim.POTS { st[e + 3] = 0 }
+        if st[e] == POO { remove(mut st, e) }
+    }
+}
+
+fn snap(mut st: [i32]) {
+    // both ends fly
+    let table = st[LEASH] == 2
+    let mx = (st[X] + (if table { st[ANX] } else { st[OX] })) / 512
+    let my = (st[Y] + (if table { st[ANY] } else { st[OY] })) / 512
+    burst(mut st, 14, mx, my, 22, 1400, 500, 6)
+    splash_up(mut st, 1, mx, my, 22)
+    st[LEASH] = 0
+    // first some freedom
+    st[danger.WARDEN + 8] = 1100
+    st[LOOP] = 0
+    st[LET_GO] = 0
+    st[COFFEE] = 0
+    st[FLOOR] = 0
+    st[PILE] = 0
+    st[CHAT_T] = 0
+    st[LEAN] = 0
+    st[TENSION] = 0
+    // she needs a moment to believe it
+    st[TIME] = -240
+    st[ALERT] = 0
+    st[OMODE] = 2
+    st[OT] = 330
+    st[VX] = st[VX] * 2
+    st[VY] = st[VY] * 2
+    mess(mut st, 5)
+    sim.points(mut st, 100)
+}

@@ -1,0 +1,388 @@
+/// The owner: walking, cleaning up, talking, seeing, hunting.
+namespace town
+
+fn find_poo(st: [i32], reach: i32) -> u64 {
+    let best: i32 = reach
+    let found: u64 = 0
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        if st[e] == POO {
+            let d = dist(st[e + 1] - st[OX] / 256, st[e + 2] - st[OY] / 256)
+            if d < best {
+                best = d
+                found = e
+            }
+        }
+    }
+    found
+}
+
+/// She bends down over a poop with a little bag.
+fn bend(mut st: [i32]) -> u32 {
+    st[BEND_T] = st[BEND_T] - 1
+    st[STRIDE] = 0
+    if st[BEND_T] != BEND_LEN * 2 / 5 { return 0 }
+    let e = find_poo(st, 40)
+    if e == 0 { return 0 }
+    remove(mut st, e)
+    st[PICKED] = st[PICKED] + 1
+    st[CARRY] = 1
+    sim.EV_PICK
+}
+
+/// With the bag at arm's length and her nose shut she has eyes for bins only.
+fn to_the_bin(mut st: [i32]) -> u32 {
+    st[STRIDE] = 0
+    if st[TOSS_T] > 0 {
+        st[TOSS_T] = st[TOSS_T] - 1
+        if st[TOSS_T] != TOSS_LEN / 3 { return 0 }
+        st[CARRY] = 0
+        st[BINNED] = st[BINNED] + 1
+        return sim.EV_TOSS
+    }
+    let e = find_bin(st)
+    let gx: i32 = if e == 0 { 0 } else { st[e + 1] - st[OX] / 256 }
+    let gy: i32 = if e == 0 { 0 } else { st[e + 2] - st[OY] / 256 }
+    turn(mut st, gx, gy, 24)
+    if dist(gx, gy) < 25 { st[TOSS_T] = TOSS_LEN } else { stroll(mut st, gx, gy, 215) }
+    0
+}
+
+/// Water over her: she stops to wipe her eyes, unless she is wet already.
+fn douse(mut st: [i32], reach: i32) -> u32 {
+    if dist(st[OX] / 256 - st[X] / 256, st[OY] / 256 - st[Y] / 256) > reach { return 0 }
+    let fresh_water = st[OSOAK] < 40
+    st[OSOAK] = 100
+    if !fresh_water { return 0 }
+    st[sim.OWNER_T] = std.num.max(st[sim.OWNER_T], 64)
+    let x = st[OX] / 256
+    let y = st[OY] / 256
+    splash_up(mut st, 1, x, y, 28)
+    mess(mut st, 3)
+    sim.points(mut st, 30)
+    sim.EV_SPLASH
+}
+
+/// What happens to her clothes: puddles when she is dragged or runs, the pond, and time.
+fn soil(mut st: [i32]) -> u32 {
+    let x = st[OX] / 256
+    let y = st[OY] / 256
+    if in_pond(x, y) {
+        st[OSOAK] = 100
+        st[OMUD] = std.num.max(st[OMUD] - 1, 0)
+        if st[sim.TICK] % 9 == 0 { burst(mut st, 2, x, y, 6, 500, 200, 4) }
+        return 0
+    }
+    if st[OSOAK] > 0 && st[sim.TICK] % 9 == 0 {
+        st[OSOAK] = st[OSOAK] - 1
+        if st[OSOAK] > 30 && st[OSOAK] % 2 == 0 { burst(mut st, 1, x, y, 26, 260, 0, 4) }
+    }
+    if st[OMUD] >= 70 || (st[FLOOR] != 1 && st[OMODE] != 3) { return 0 }
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        if st[e] == sim.MUD && dist(st[e + 1] - x, st[e + 2] - y) < 22 {
+            st[OMUD] = 100
+            splash_up(mut st, 0, x, y, 20)
+            mess(mut st, 4)
+            sim.points(mut st, 40)
+            return sim.EV_SPLAT
+        }
+    }
+    0
+}
+
+/// One step of the owner toward (gx, gy) away, around trunks and benches.
+pub fn stroll(mut st: [i32], gx: i32, gy: i32, pace: i32) {
+    // the same pace in the picture whichever way she goes, like the dog
+    let far = std.num.max(dist(gx - gy, (gx + gy) * 2 / 3), 1)
+    let vx = gx * pace / far
+    let vy = gy * pace / far
+    st[STRIDE] = 1
+    if free(st, st[OX] / 256, st[OY] / 256) {
+        // she keeps to the side she chose, or she would rock in front of the thing for good
+        let side: i32 = if st[DODGE] < 0 { -1 } else { 1 }
+        if st[DODGE] != 0 { st[DODGE] = st[DODGE] - side }
+        for turn_by: i32 in [0i32, 20, 40, 60, 72, 90] {
+            let a = turn_by * side
+            let c = draw.wave(a + 64)
+            let s = draw.wave(a)
+            let wx = (vx * c - vy * s) / 256
+            let wy = (vy * c + vx * s) / 256
+            if free(st, (st[OX] + wx * 5) / 256, (st[OY] + wy * 5) / 256) {
+                st[OX] = st[OX] + wx
+                st[OY] = st[OY] + wy
+                if turn_by > 0 && st[DODGE] == 0 { st[DODGE] = 90 * side }
+                return
+            }
+        }
+        // a corner: the other way round
+        st[DODGE] = -90 * side
+        return
+    }
+    st[OX] = st[OX] + vx
+    st[OY] = st[OY] + vy
+}
+
+/// And then it went... no! ... yes! ... Meanwhile nobody watches the dog.
+fn talk(mut st: [i32]) {
+    st[CHAT_T] = st[CHAT_T] - 1
+    let e = st[CHAT_E].to_u64()
+    if st[e] != sim.PERSON || st[e + 3] != 0 || st[e + 5] > TIPSY {
+        st[CHAT_T] = 0
+        return
+    }
+    let dx = st[e + 1] - st[OX] / 256
+    let dy = st[e + 2] - st[OY] / 256
+    st[e + 5] = STANDS
+    st[e + 6] = if dx - dy > 0 { -1 } else { 1 }
+    turn(mut st, dx, dy, 40)
+}
+
+/// Is she looking? On the leash always, unless she has something better to do.
+pub fn watching(st: [i32]) -> bool {
+    if st[LEASH] == 0 { return st[sim.OWNER_T] == 0 && st[FALL_T] == 0 && st[CRASH_T] == 0 && seen(st, st[X] / 256, st[Y] / 256) }
+    st[LEASH] == 1 && st[FLOOR] == 0 && st[FALL_T] == 0 && st[CHAT_T] == 0 && st[CRASH_T] == 0 && st[sim.OWNER_T] == 0 && st[BEND_T] == 0 && st[TOSS_T] == 0 && st[COFFEE] != 2
+}
+
+/// People and the owner do not look where they walk.
+fn trip_over(mut st: [i32]) -> u32 {
+    let ev: u32 = 0
+    for n: u64 in 0..PROP_N {
+        let h = PROPS + n * PROP_W
+        if (st[h] == SKIN_OF || st[h] == BONE_AT) && st[h + 5] > 0 { st[h + 5] = st[h + 5] - 1 }
+        if (st[h] == HOLE || (st[h] == SKIN_OF && st[h + 5] == 0)) && st[h + 3] == 0 {
+            let slippery = st[h] == SKIN_OF
+            let x = st[h + 1]
+            let y = st[h + 2]
+            if st[FALL_T] == 0 && st[HAT] != 1 && st[CALM] == 0 && st[STRIDE] == 1 && dist(st[OX] / 256 - x, st[OY] / 256 - y) < 11 {
+                st[FALL_T] = FALL_LEN
+                st[STRIDE] = 0
+                st[CALM] = 420
+                st[h + 3] = 1
+                if st[LEASH] == 1 {
+                    // down, but she keeps the leash
+                    st[FLOOR] = 1
+                    st[SLACK_T] = 0
+                    st[PILE] = 0
+                }
+                if slippery { remove(mut st, h) } else { st[OMUD] = std.num.min(st[OMUD] + 40, 100) }
+                burst(mut st, 7, x, y, 8, 700, 300, if slippery { 1 } else { 5 })
+                trouble(mut st)
+                mess(mut st, 6)
+                sim.points(mut st, 80)
+                ev = ev | sim.EV_HIT
+                // onto whoever stands there
+                for m: u64 in 0..PROP_N {
+                    let e = PROPS + m * PROP_W
+                    if st[e] == sim.PERSON && st[CRASH_T] == 0 && dist(st[e + 1] - x, st[e + 2] - y) < 34 { let _ = accident(mut st, e, SLIP) }
+                }
+            }
+            if slippery {
+                for i: u64 in 0..PAIR_N {
+                    let b = PAIRS + i * PAIR_W
+                    if st[h] != 0 && st[b] == 1 && dist(st[b + 1] / 256 - x, st[b + 2] / 256 - y) < 14 {
+                        remove(mut st, h)
+                        ev = ev | scare(mut st, b)
+                        sim.points(mut st, 80)
+                    }
+                }
+            }
+            for m: u64 in 0..PROP_N {
+                let e = PROPS + m * PROP_W
+                if st[e] == sim.PERSON && st[e + 3] == 0 && st[e + 5] == 0 && st[h] != 0 && sim.abs(st[e + 1] - x) < 5 && sim.abs(st[e + 2] - y) < 16 {
+                    if slippery { remove(mut st, h) } else { st[h + 3] = 1 }
+                    ev = ev | tumble(mut st, e, SLIP)
+                }
+            }
+        }
+    }
+    ev
+}
+
+/// How far she sees, in pixels.
+pub fn sight(st: [i32]) -> i32 { std.num.min(92 + st[sim.ROUND] * 12, 170) * (if st[MATE] != 0 { 6 } else { 10 }) / 10 }
+
+/// Is a spot inside her field of view? About 40 degrees to each side.
+pub fn seen(st: [i32], x: i32, y: i32) -> bool {
+    let dx = x - st[OX] / 256
+    let dy = y - st[OY] / 256
+    let far = sight(st)
+    let d2 = dx * dx + dy * dy
+    if d2 > far * far { return false }
+    let ahead = (dx * st[ODX] + dy * st[ODY]) / 256
+    ahead > 0 && ahead * ahead * 100 > d2 * 59
+}
+
+/// Turn her eyes toward a direction, by `rate`/256 of the way.
+pub fn turn(mut st: [i32], dx: i32, dy: i32, rate: i32) {
+    let d = std.num.max(dist(dx, dy), 1)
+    let nx = st[ODX] + (dx * 256 / d - st[ODX]) * rate / 256
+    let ny = st[ODY] + (dy * 256 / d - st[ODY]) * rate / 256
+    let len = dist(nx, ny)
+    // exactly backward: pass through the side
+    if len < 24 {
+        st[ODX] = 0 - ny * 4
+        st[ODY] = 128 + nx
+        return
+    }
+    st[ODX] = nx * 256 / len
+    st[ODY] = ny * 256 / len
+}
+
+fn look_at_dog(mut st: [i32], rate: i32) { turn(mut st, (st[X] - st[OX]) / 256, (st[Y] - st[OY]) / 256, rate) }
+
+fn next_stop(mut st: [i32]) {
+    let stops: [i32; 20] = [120, 155, 500, 155, 860, 155, 400, 424, 220, 424, 760, 424, 200, 716, 560, 716, 880, 716, 1180, 410]
+    let k = (sim.roll(mut st, 10) * 2).to_u64()
+    st[OMODE] = 0
+    st[OTX] = stops[k]
+    st[OTY] = stops[k + 1]
+    // The longer it takes, the better she knows where to look.
+    let patience = std.num.max(2700 - st[sim.ROUND] * 300, 900)
+    if st[TIME] > patience && sim.roll(mut st, 3) > 0 {
+        let jx = sim.roll(mut st, 160)
+        let jy = sim.roll(mut st, 100)
+        st[OTX] = sim.clamp(st[X] / 256 + jx - 80, 40, WW - 40)
+        st[OTY] = sim.clamp(st[Y] / 256 + jy - 50, TOP + 6, BOTTOM - 6)
+    }
+}
+
+/// Back on the leash: she stands to the left, as in the chase.
+pub fn catch_dog(mut st: [i32]) {
+    st[sim.MODE] = 1
+    st[sim.LOOK] = 0
+    st[sim.Y] = 0
+    st[HOP_T] = 0
+    st[JUMP_T] = 0
+    st[HIDDEN] = 0
+    st[sim.ACT] = 0
+    st[sim.STILL] = 1
+    st[FACE] = 1
+    st[OX] = st[X] - 23 * 256
+    st[OY] = st[Y] + 23 * 256
+    st[ODX] = 181
+    st[ODY] = -181
+}
+
+fn search(mut st: [i32]) -> u32 {
+    if st[DAZED] > 0 || st[FLY_T] > 0 || st[HAT] == 1 {
+        // she would not see an elephant
+        st[ALERT] = std.num.max(st[ALERT] - 6, 0)
+        st[LOST] = 0
+        if st[OMODE] == 3 { st[OMODE] = 2 }
+        if st[OMODE] == 2 { st[OT] = 90 }
+        st[STRIDE] = 0
+        if st[DAZED] == 0 && st[FLY_T] == 0 { grope(mut st) }
+        return 0
+    }
+    if st[FALL_T] > 0 {
+        st[FALL_T] = st[FALL_T] - 1
+        st[LOST] = st[LOST] + 1
+        st[ALERT] = std.num.max(st[ALERT] - 3, 0)
+        return 0
+    }
+    if st[CRASH_T] > 0 {
+        st[ALERT] = 0
+        st[OMODE] = 0
+        return 0
+    }
+    if st[sim.OWNER_T] > 0 {
+        st[sim.OWNER_T] = st[sim.OWNER_T] - 1
+        return 0
+    }
+    if st[BEND_T] > 0 { return bend(mut st) }
+    if st[CARRY] == 1 || st[TOSS_T] > 0 {
+        st[ALERT] = std.num.max(st[ALERT] - 5, 0)
+        if st[OMODE] == 3 { st[OMODE] = 0 }
+        return to_the_bin(mut st)
+    }
+    st[STRIDE] = 0
+    let ev: u32 = 0
+    let dx = (st[X] - st[OX]) / 256
+    let dy = (st[Y] - st[OY]) / 256
+    let d = dist(dx, dy)
+    let before = st[ALERT]
+    let hidden = st[HIDDEN] == 1 || (st[sim.ACT] == sim.EAT && st[sim.ACT_T] > RAID_IN && st[sim.ACT_T] < RAID_OUT)
+    let touching = d < 26 && (!hidden || before > 300)
+    let sees = !hidden && seen(st, st[X] / 256, st[Y] / 256)
+    // five seconds of grace at the start
+    if (sees || touching) && st[TIME] > 300 {
+        let near = std.num.max(sight(st) - d, 0)
+        st[ALERT] = before + 5 + near / 8 + st[sim.ROUND] * 2
+        look_at_dog(mut st, 40)
+        if before < 250 && st[ALERT] >= 250 { ev = sim.EV_HUH }
+        if st[ALERT] >= 250 && st[OMODE] != 3 {
+            st[OMODE] = 1
+            st[OTX] = st[X] / 256
+            st[OTY] = st[Y] / 256
+            st[OT] = 300
+        }
+        if st[ALERT] >= 1000 {
+            st[ALERT] = 1000
+            st[LOST] = 0
+            st[OMODE] = 3
+            if before < 1000 { ev = ev | sim.EV_FOUND }
+        }
+    } else if st[OMODE] != 3 {
+        st[ALERT] = std.num.max(before - 5, 0)
+    }
+    if st[OMODE] == 3 {
+        // She runs, a little slower than the dog. Out of sight for two seconds, or
+        // into a bush with some distance, and she loses it.
+        st[LOST] = st[LOST] + 1
+        if d < 22 && st[TIME] > 300 {
+            catch_dog(mut st)
+            return ev | sim.EV_CAUGHT
+        }
+        if st[LOST] > 120 || (hidden && d > 60 && st[LOST] > 20) {
+            st[OMODE] = 2
+            st[OT] = 130
+            st[ALERT] = 500
+            return ev
+        }
+        if st[LOST] < 60 {
+            st[OTX] = st[X] / 256
+            st[OTY] = st[Y] / 256
+        }
+    }
+
+    // a decent owner cannot pass by what her dog left, not even while she runs
+    let poo = find_poo(st, if st[OMODE] == 3 { 70 } else { 130 })
+    if poo != 0 {
+        if st[OMODE] == 3 { st[ALERT] = 600 }
+        st[OMODE] = 1
+        st[OT] = 300
+        st[OTX] = st[poo + 1] - 6
+        st[OTY] = st[poo + 2] + 6
+        if dist(st[OTX] - st[OX] / 256, st[OTY] - st[OY] / 256) < 7 {
+            st[BEND_T] = BEND_LEN
+            st[OMODE] = 2
+            st[OT] = 40
+            return ev
+        }
+    }
+    let gx = st[OTX] - st[OX] / 256
+    let gy = st[OTY] - st[OY] / 256
+    let left = dist(gx, gy)
+    if st[OMODE] == 2 {
+        // stand and look around
+        st[OT] = st[OT] - 1
+        let a = st[OT] * 5
+        turn(mut st, draw.wave(a + 64), draw.wave(a), 24)
+        if st[OT] <= 0 { next_stop(mut st) }
+        return ev
+    }
+    if st[OMODE] == 1 {
+        st[OT] = st[OT] - 1
+    }
+    if (left < 5 && st[OMODE] != 3) || (st[OMODE] == 1 && st[OT] <= 0) {
+        st[OMODE] = 2
+        st[OT] = 70 + sim.roll(mut st, 50)
+        return ev
+    }
+    let pace: i32 = 170 + std.num.min(st[sim.ROUND], 8) * 14 + if st[OMODE] == 1 { 110 } else { 0 }
+    let hunt: i32 = if st[OMODE] == 3 { std.num.min(360 + st[sim.ROUND] * 18, 470) * (if st[MATE] != 0 { 8 } else { 10 }) / 10 } else { pace }
+    stroll(mut st, gx, gy, hunt)
+    if !sees { turn(mut st, gx, gy, 16) }
+    ev
+}

@@ -151,9 +151,28 @@ h1{font-size:64px}#card{gap:6px}#intro{max-width:620px;flex-flow:row wrap;justif
 {
 // The game is compiled from Blood: game.blood, town.blood, street.blood and scenery.blood (roaming), sim.blood and draw.blood (the chase), art.blood.
 const WASM="@@WASM@@";
-const N=11200,BAND=224,TALL=600,MAXW=600,AREA=MAXW*TALL,LEN=AREA*2+8; // rows of the chase, and the most of the neighborhood
-const S={rips:6596,ripAt:6597,target:658,stuck:8890,stucks:8891,soak:694,soaked:6593,inIt:6590,lives:9060,hurts:9061,hurtBy:9062,bladder:9068,dry:9069,drinks:9070,hugs:9072,honks:9074,warden:9080,ran:9077,tired:4518,mess:6400,left:6401,phase:6402,phaseT:6403,aim:6404,doing:6405,canT:6406,last:6411,broken:6412,dirty:6413,roll:6414,sprays:6416,foamy:4517,loop:4500,loopT:4501,hat:4504,knocks:4510,knockN:4511,knockK:4512,knockC:4513,x:640,y1:641,camx:655,camy:656,viewH:3146,map:3144,belly:1843,area:1892,mode:0,dist:2,y:3,vy:4,speed:5,flip:6,gap:10,combo:11,score:13,caught:21,gap2:36,tricks:22,act:23,dirt:26,ctx:27,bins:31,birds:32,people:33,smash:34,rolls:35,barks:38,scared:39,skin:40,scene:41,digs:43,steals:44,pees:45,loves:46,round:47,alert:653,hidden:657,view:659,tasks:660,scene_t:671,lead:672,leadMax:674,chaos:675,here:676,marks:682,impress:684,wet:670,leash:1840,tension:1841,lean:1842,poops:1845,peed:1846,picked:1847,bend:1848,fray:1851,carry:1852,toss:1853,binned:1854,coffee:1860,towed:1865,spot:1868,hearts:1882,mate:1884,crash:1885,wind:1887,chew:1869,fall:1870,floor:1871,chat:1876,nope:1879,bonus:1890,closed:1891,again:1897,bone:3140,buried:3141,stolen:3142,found:3143,pairs:3100,mode2:649};
-const TOWN=1,CHASE=0,FILM=960; // frames of the ending, as finale.LEN
+const N=@@sim.SIZE@@,BAND=@@draw.H@@,TALL=@@draw.TALL@@,MAXW=600,AREA=@@draw.AREA@@,LEN=AREA*2+8; // rows of the chase, and the most of the neighborhood
+const S={rips:@@home.RIPS@@,ripAt:@@home.RIP_AT@@,target:@@town.TARGET@@,stuck:@@town.STUCK@@,stucks:@@town.STUCKS@@,soak:@@town.SOAK@@,
+  soaked:@@home.SOAKED@@,inIt:@@home.IN_IT@@,lives:@@danger.LIVES@@,hurts:@@danger.HURTS@@,hurtBy:@@danger.HURT_BY@@,bladder:@@danger.BLADDER@@,
+  dry:@@danger.DRY@@,drinks:@@danger.DRINKS@@,hugs:@@danger.HUGS@@,honks:@@danger.HONKS@@,warden:@@danger.WARDEN@@,ran:@@danger.SCARED@@,
+  tired:@@town.TIRED@@,mess:@@home.MESS@@,left:@@home.LEFT@@,phase:@@home.PHASE@@,phaseT:@@home.PHASE_T@@,aim:@@home.TARGET@@,
+  doing:@@home.DOING@@,canT:@@home.CAN_T@@,last:@@home.LAST@@,broken:@@home.BROKEN@@,dirty:@@home.DIRTY@@,roll:@@home.ROLL_T@@,
+  sprays:@@home.SPRAYS@@,foamy:@@town.FOAMY@@,loop:@@town.LOOP@@,loopT:@@town.LOOP_T@@,hat:@@town.HAT@@,knocks:@@town.KNOCKS@@,
+  knockN:@@town.KNOCK_N@@,knockK:@@town.KNOCK_K@@,knockC:@@town.KNOCK_C@@,x:@@town.X@@,y1:@@town.Y@@,camx:@@town.CAMX@@,
+  camy:@@town.CAMY@@,viewH:@@town.VIEW_H@@,map:@@town.MAP@@,belly:@@town.BELLY@@,area:@@town.AREA@@,mode:@@sim.MODE@@,
+  dist:@@sim.DIST@@,y:@@sim.Y@@,vy:@@sim.VY@@,speed:@@sim.SPEED@@,flip:@@sim.FLIP@@,gap:@@sim.GAP@@,
+  combo:@@sim.COMBO@@,score:@@sim.SCORE@@,caught:@@sim.CAUGHT_T@@,gap2:@@sim.GAP_SEEN@@,tricks:@@sim.TRICKS@@,act:@@sim.ACT@@,
+  dirt:@@sim.DIRT@@,ctx:@@sim.CTX@@,bins:@@sim.N_BINS@@,birds:@@sim.N_BIRDS@@,people:@@sim.N_PEOPLE@@,smash:@@sim.N_SMASH@@,
+  rolls:@@sim.N_ROLLS@@,barks:@@sim.N_BARKS@@,scared:@@sim.N_SCARED@@,skin:@@sim.SKIN@@,scene:@@sim.SCENE@@,digs:@@sim.N_DIGS@@,
+  steals:@@sim.N_STEALS@@,pees:@@sim.N_PEES@@,loves:@@sim.N_LOVES@@,round:@@sim.ROUND@@,alert:@@town.ALERT@@,hidden:@@town.HIDDEN@@,
+  view:@@town.VIEW_W@@,tasks:@@town.TASKS@@,scene_t:@@game.SCENE_T@@,lead:@@sim.LEAD@@,leadMax:@@sim.LEAD_MAX@@,chaos:@@town.CHAOS@@,
+  here:@@town.HERE@@,marks:@@town.MARKS@@,impress:@@town.IMPRESS@@,wet:@@town.WET@@,leash:@@town.LEASH@@,tension:@@town.TENSION@@,
+  lean:@@town.LEAN@@,poops:@@town.POOPS@@,peed:@@town.PEED@@,picked:@@town.PICKED@@,bend:@@town.BEND_T@@,fray:@@town.FRAY@@,
+  carry:@@town.CARRY@@,toss:@@town.TOSS_T@@,binned:@@town.BINNED@@,coffee:@@town.COFFEE@@,towed:@@town.TOWED@@,spot:@@town.SPOT@@,
+  hearts:@@town.HEARTS@@,mate:@@town.MATE@@,crash:@@town.CRASH_T@@,wind:@@town.WIND@@,chew:@@town.CHEW_T@@,fall:@@town.FALL_T@@,
+  floor:@@town.FLOOR@@,chat:@@town.CHAT_T@@,nope:@@town.NOPE@@,bonus:@@town.BONUS@@,closed:@@town.CLOSED@@,again:@@town.AGAIN@@,
+  bone:@@town.BONE@@,buried:@@town.BURIED@@,stolen:@@town.STOLEN@@,found:@@town.FOUND@@,pairs:@@town.PAIRS@@,mode2:@@town.OMODE@@};
+const TOWN=@@game.TOWN@@,CHASE=@@game.CHASE@@,FILM=@@finale.LEN@@; // frames of the ending, as finale.LEN
 const ACT=['קפיצה','לאכול','להתפלש','להתנער','לנבוח','לחפור','לגנוב','לסמן','קקי','לקבור'],ACTI=['jump','bin','mud','shake','woof','paw','food','drop','poop','bone'];
 // What the button does to each thing in the house, in the order of home.blood.
 const THINGS=[['לשרוט','paw'],['להפיל','jump'],['לטבול','drop'],['לפתוח','food'],['','paw'],['לגנוב','food'],['לזלול','cake'],['לגנוב','food'],['להפיל','jump'],['לנגוס','lips'],['לנגוס','foam'],['ללעוס','wood'],['ללעוס','wood'],['ללעוס','wood'],['ללעוס','wood'],['להפיל','jump'],['לחפור','paw'],['לגרור','paper'],['ללעוס','bone'],['',''],['לנגוס','foam'],['ללעוס','bone'],['',''],['לשתות','drop'],['לשרוט','paw']];
@@ -182,7 +201,7 @@ const ICON=Object.fromEntries(Object.entries(ART).map(([n,a])=>{const l=a.replac
 const TASK=['לאכול מפח','להבריח יונים','ללכלך אנשים','לשבור דברים','להתפלש בבוץ','לחפור בערוגה','לגנוב פיקניק','להשתין על דברים','עשה פיפי','עשה קקי','הבעלים זרקה','סוד','לב של איש העסקים','לב של התייר'];
 // written by tools/character.py: [number in the game, name]
 const DOGS=[[0,"חום"],[3,"שחור"]];const DEFAULT_DOG=3;
-const SMOOTH=[S.dist,S.y,S.gap2,640,641,645,646,655,656,689,690,1863,1864,3101,3102,3108,3109,3121,3122,3128,3129,9081,9082,9141,9147,9153,9159];
+const SMOOTH=[S.dist,S.y,S.gap2,S.x,S.y1,@@town.OX@@,@@town.OY@@,S.camx,S.camy,@@town.HFX@@,@@town.HFY@@,@@town.ANX@@,@@town.ANY@@,...[0,@@town.PAIR_W@@].flatMap(i=>[1,2,8,9].map(k=>S.pairs+i+k)),S.warden+1,S.warden+2,...[0,1,2,3].map(i=>@@danger.CARS@@+i*@@danger.CAR_W@@+1)];
 const $=i=>document.getElementById(i),c=$('c'),g=c.getContext('2d');
 const bytes=Uint8Array.from(atob(WASM),x=>x.charCodeAt(0));
 let hintKey=-1,hintFrom=0,wasCoffee=0,was={},wasCrash=0,wasPeel=0,caught=0,skin=DEFAULT_DOG,e,sp,pp,rp,prev=SMOOTH.map(()=>0),stick=[0,0],playing=false,over=false,won=false,held=false,pressed=false,actHeld=false,actPressed=false,peeHeld=false,peePressed=false,barkPressed=false,best=0,sound=true,ac,last=0,acc=0;
@@ -191,12 +210,12 @@ const st=()=>new Int32Array(e.memory.buffer,sp,N);
 function load(m){e=new WebAssembly.Instance(m).exports;e.__wasm_call_ctors?.();sp=e.blood_alloc(N*4,16)>>>0;pp=e.blood_alloc(LEN*4,16)>>>0;rp=e.blood_alloc(N*4,16)>>>0;fresh();faces()}
 function fresh(){st()[S.viewH]=c.height;e.leash_init(sp,N,(Math.random()*2**31)>>>0,c.width);st()[S.skin]=skin;prev=SMOOTH.map(i=>st()[i])}
 // Each button shows its dog, painted by the game itself.
-function faces(){const w=260;DOGS.forEach(([i])=>{e.leash_init(rp,N,3,w);const r=new Int32Array(e.memory.buffer,rp,N);r[S.scene]=CHASE;r[S.scene_t]=99;r[S.skin]=i;r[S.gap2]=25600;r[18]=20000;e.leash_draw(rp,N,pp,w*TALL,w);
+function faces(){const w=260;DOGS.forEach(([i])=>{e.leash_init(rp,N,3,w);const r=new Int32Array(e.memory.buffer,rp,N);r[S.scene]=CHASE;r[S.scene_t]=99;r[S.skin]=i;r[S.gap2]=25600;r[@@sim.PHASE@@]=20000;e.leash_draw(rp,N,pp,w*TALL,w);
   const im=new ImageData(new Uint8ClampedArray(e.memory.buffer,pp,w*BAND*4).slice(),w,BAND);$('dog'+i).querySelector('canvas').getContext('2d').putImageData(im,-61,-142)})}
 function pick(i){skin=i;st()[S.skin]=i;DOGS.forEach(([k])=>$('dog'+k).setAttribute('aria-pressed',k===i));try{localStorage.setItem('leash-dog',i)}catch{}}
 // The picture fills the window. The neighborhood takes as many rows as fit; the chase
 // and the ending are 224 rows high, so there the page adds sky above and street below.
-const HOME=4,inTown=()=>scene===TOWN||scene===2||scene===HOME||scene===-1;
+const HOME=@@game.HOME@@,inTown=()=>scene===TOWN||scene===2||scene===HOME||scene===-1;
 function size(){const w=innerWidth,h=innerHeight,a=w/h,town=inTown(),wide=matchMedia('(hover:hover) and (pointer:fine)').matches&&a>1;
   let v=town?Math.max(260,Math.min(MAXW,Math.sqrt((wide?170000:100000)*a))):a>1.1?Math.min(440,BAND*a):260,r=Math.max(BAND,Math.min(TALL,v/a));
   v=Math.round(Math.max(200,Math.min(v,r*a)));r=Math.round(r);const k=Math.min(w/v,h/r);
@@ -298,9 +317,9 @@ $('lamp').onclick=()=>{lamp=!lamp;try{localStorage.setItem('leash-light',lamp?'o
 function smooth(dt){shown++;late+=((dt>.024?1:dt<.018?-.25:0)-late)*.03;if(shown<90||shown%45)return;if(late>.35&&light.quality>.4)light.quality=Math.max(.4,light.quality*.82),late=0;else if(late<-.2&&light.quality<1)light.quality=Math.min(1,light.quality*1.08),late=0}
 // The pause shows what the dog's nose knows: the map and how far things are.
 function rest(on){if(on&&(!playing||scene===3||!$('done').hidden))return;paused=on;$('rest').hidden=!on;up();if(!on)return;let rows0;const s=st(),w=260,r=new Int32Array(e.memory.buffer,rp,N),town=scene===TOWN||scene===2;$('skip').hidden=scene!==HOME||sideGame;$('map').hidden=!town;
-  if(town){r.set(s);r[S.map]=1;r[1]=36;e.leash_draw(rp,N,pp,w*TALL,w);const im=new ImageData(new Uint8ClampedArray(e.memory.buffer,pp,w*60*4).slice(),w,60);$('map').getContext('2d').putImageData(im,0,-2)}
+  if(town){r.set(s);r[S.map]=1;r[@@sim.TICK@@]=36;e.leash_draw(rp,N,pp,w*TALL,w);const im=new ImageData(new Uint8ClampedArray(e.memory.buffer,pp,w*60*4).slice(),w,60);$('map').getContext('2d').putImageData(im,0,-2)}
   if(scene===HOME)rows0=[['בלאגן בבית',s[S.mess]+'%'],['דברים שנהרסו',s[S.broken]],['זמן עד שהיא חוזרת',Math.ceil(s[S.left]/60)+' שניות']];else rows0=[];const free=town&&!s[S.leash],rows=[['בלאגן',s[S.score].toLocaleString('he')],['שיא',best.toLocaleString('he')]];
-  if(free)rows.unshift(['השטח שלך',s[S.area]+'% מתוך '+Math.min(12+s[S.round]*3,32)+'%'],['עצמות קבורות',s[S.buried]+' מתוך '+Math.min(1+s[S.round],4)],...[0,1,2].map(i=>{const[k,n,d]=s.slice(S.tasks+i*3,S.tasks+i*3+3);return[TASK[k],d>=n?'✓':d+' מתוך '+n]}));
+  if(free)rows.unshift(['השטח שלך',s[S.area]+'% מתוך '+Math.min(@@town.AREA_FIRST@@+s[S.round]*@@town.AREA_MORE@@,@@town.AREA_MOST@@)+'%'],['עצמות קבורות',s[S.buried]+' מתוך '+Math.min(1+s[S.round],4)],...[0,1,2].map(i=>{const[k,n,d]=s.slice(S.tasks+i*3,S.tasks+i*3+3);return[TASK[k],d>=n?'✓':d+' מתוך '+n]}));
   rows.unshift(...rows0);$('facts').innerHTML=rows.map(([t,n])=>`<li><span>${t}</span>${n}</li>`).join('');$('back').focus({preventScroll:true})}
 // After a win the game waits; go on with the score in the next neighborhood.
 let goOn=false;
@@ -309,7 +328,7 @@ const text=(id,t)=>{const n=$(id);if(n.textContent!==t)n.textContent=t};
 // The walk explains nothing. Whoever gets nowhere for a while hears a small hint.
 const HINT_AFTER=2400;
 function hint(s,ready){const k=(s[S.peed]>0)+2*(s[S.poops]>0)+4*(s[S.picked]>0)+8*(s[S.binned]>0)+16*s[S.coffee];if(k!==hintKey||!playing){hintKey=k;hintFrom=s[1]}
-  if(s[1]-hintFrom<HINT_AFTER)return'';return s[S.leash]===2?['','השולחן הזה קצת מתנדנד']:ready?['','מישהי צריכה קפה']:!s[S.peed]?['drop','העץ הזה מריח מעניין']:!s[S.poops]?['','הבטן מקרקרת']:s[S.carry]?['bin','איפה יש פה פח?']:['poop','משהו נשאר על הדשא']}
+  if(s[@@sim.TICK@@]-hintFrom<HINT_AFTER)return'';return s[S.leash]===2?['','השולחן הזה קצת מתנדנד']:ready?['','מישהי צריכה קפה']:!s[S.peed]?['drop','העץ הזה מריח מעניין']:!s[S.poops]?['','הבטן מקרקרת']:s[S.carry]?['bin','איפה יש פה פח?']:['poop','משהו נשאר על הדשא']}
 // A thought comes up when something changes, stays for a moment, and returns when
 // nothing happens for a while.
 let thought='',thinkFrom=0,sinceWin=0;
@@ -325,15 +344,15 @@ function think(s,walk,ready){
   if(s[S.here]===1)return['heart','היא פה! לרוץ אליה!'];
   if(s[S.bone])return['bone','איפה קוברים את זה?'];
   if(s[S.here]===2&&s[S.impress]<45)return['heart','מי זאת?!'];
-  const area=s[S.area]/Math.min(12+s[S.round]*3,32),bones=s[S.buried]/Math.min(1+s[S.round],4);
-  if(s[654]<700)return['','חופש!!!'];
+  const area=s[S.area]/Math.min(@@town.AREA_FIRST@@+s[S.round]*@@town.AREA_MORE@@,@@town.AREA_MOST@@),bones=s[S.buried]/Math.min(1+s[S.round],4);
+  if(s[@@town.TIME@@]<700)return['','חופש!!!'];
   return area<1&&area<=bones?['drop','הפארק הזה צריך להיות שלי']:bones<1?['bone','מריח פה עצמות...']:area<1?['drop','עוד קצת פיפי']:['paw','שקט פה מדי']}
 function mind(s,r,town,walk,ready){const b=$('bubble'),quiet=!playing||paused||!town||s[S.mode]||s[S.scene]!==TOWN&&s[S.scene]!==HOME||s[S.phase]&&scene===HOME||s[S.chat]||s[S.crash]||$('stagecard').classList.contains('on')||s[S.hidden]||s[S.act]||s[S.scene_t]<70||(!walk&&s[S.mode2]===3)||$('flash').className.includes('on'),t=quiet?'':think(s,walk,ready),key=t?t[1]:'';
-  if(key&&key!==thought){thought=key;thinkFrom=s[1];b.innerHTML=(t[0]?`<img alt="" src="${ICON[t[0]]}">`:'')+`<span>${t[1]}</span>`}
-  const age=(s[1]-thinkFrom)%1500,on=!!key&&age<250;if(b.classList.contains('on')!==on)b.classList.toggle('on',on);if(!on)return;
+  if(key&&key!==thought){thought=key;thinkFrom=s[@@sim.TICK@@];b.innerHTML=(t[0]?`<img alt="" src="${ICON[t[0]]}">`:'')+`<span>${t[1]}</span>`}
+  const age=(s[@@sim.TICK@@]-thinkFrom)%1500,on=!!key&&age<250;if(b.classList.contains('on')!==on)b.classList.toggle('on',on);if(!on)return;
   const k=c.clientWidth/c.width,o=c.getBoundingClientRect(),[x,y]=onScreen(r),W=b.offsetWidth,h=b.offsetHeight,px=o.x+x*k,left=Math.max(8,Math.min(innerWidth-W-8,px-W*.4)),top=Math.max(($('vitals').hidden?$('goal'):$('vitals')).getBoundingClientRect().bottom+6,o.y+(y-46)*k-h-24);
   b.style.transform=`translate(${left}px,${top}px)`;b.style.setProperty('--tail',Math.max(14,Math.min(W-40,px-left))+'px')}
-const onScreen=s=>[(s[S.x]-s[S.y1])/256+890-s[S.camx]/256,(s[S.x]+s[S.y1])/512+150-s[S.camy]/256];
+const onScreen=s=>[(s[S.x]-s[S.y1])/256+@@town.ORIGIN_X@@-s[S.camx]/256,(s[S.x]+s[S.y1])/512+@@town.ORIGIN_Y@@-s[S.camy]/256];
 // The yellow button does what fits here; where nothing does, the dog jumps.
 const jumps=s=>scene===HOME?!s[S.act]&&!s[S.aim]&&s[S.ctx]!==3:scene!==CHASE&&!s[S.act]&&(s[S.ctx]||4)===4&&!s[S.hidden]&&!s[S.wet];
 let needKey='';
@@ -349,7 +368,7 @@ function hud(r){const s=st(),town=scene===TOWN||scene===2,walk=town&&s[S.leash]>
   if(key!==needKey){needKey=key;$('need').innerHTML=key==='bar'?'<div id="bar"><div id="fill"></div></div><img alt="" id="end">':[['drop',s[S.peed]],['poop',s[S.poops]],['bin',s[S.binned]]].map(([i,d])=>d?`<img alt="" src="${ICON[i]}">`:'<b>?</b>').join('')+(s[S.knockN]?`<img alt="חבטות שונות" src="${ICON.star}"><b>${s[S.knockN]}</b>`:'')+(love?`<img alt="לב לבעלים" src="${ICON.heart}"><b>${love}</b>`:'')}
   if(key==='bar'){const w=home?s[S.mess]:tied?s[S.fray]:town?s[S.impress]:100-100*s[S.lead]/(s[S.leadMax]||1);$('fill').style.width=w+'%';const i=ICON[tied||home?'paw':'heart'];if($('end').src!==i)$('end').src=i}
   const thing=home&&!jumps(s)?THINGS[(s[S.doing]||s[S.aim])-1]:0;if(thing){const a=$('act');if(a.dataset.k!==thing[1]+thing[0]){a.dataset.k=thing[1]+thing[0];a.children[0].src=ICON[thing[1]];a.children[1].textContent=thing[0];a.classList.add('on');a.children[2].textContent='רווח'}return}
-  const j=jumps(s),k=j?0:s[S.act]||s[S.ctx]||4,on=k!==4,a=$('act'),tk=town&&k===6?s[s[s[S.act]?25:S.target]]:0,al=tk===29?['להציץ','bin']:tk===30?['לקרוע','paw']:tk===31?['לזלול','food']:0;if(al){if(a.dataset.k!==al[0]){a.dataset.k=al[0];a.children[0].src=ICON[al[1]];a.children[1].textContent=al[0];a.classList.add('on');a.children[2].textContent='רווח'}}else if(a.dataset.k!=k+'/'+scene){a.dataset.k=k+'/'+scene;a.children[0].src=ICON[ACTI[k]];a.children[1].textContent=ACT[k];a.classList.toggle('on',on);a.children[2].textContent=scene===CHASE?'↓':'רווח'}
+  const j=jumps(s),k=j?0:s[S.act]||s[S.ctx]||4,on=k!==4,a=$('act'),tk=town&&k===6?s[s[s[S.act]?@@sim.ACT_E@@:S.target]]:0,al=tk===@@town.BASKET@@?['להציץ','bin']:tk===@@town.BAG@@?['לקרוע','paw']:tk===@@town.SCRAP@@?['לזלול','food']:0;if(al){if(a.dataset.k!==al[0]){a.dataset.k=al[0];a.children[0].src=ICON[al[1]];a.children[1].textContent=al[0];a.classList.add('on');a.children[2].textContent='רווח'}}else if(a.dataset.k!=k+'/'+scene){a.dataset.k=k+'/'+scene;a.children[0].src=ICON[ACTI[k]];a.children[1].textContent=ACT[k];a.classList.toggle('on',on);a.children[2].textContent=scene===CHASE?'↓':'רווח'}
   const can=s[S.spot]>0&&!s[S.act];if($('pee').classList.contains('on')!==can)$('pee').classList.toggle('on',can)}
 function tick(t){requestAnimationFrame(tick);let dt=Math.min(t-last,80);last=t;
   // Screens report slightly uneven times; at 60 Hz take exactly one step a frame.

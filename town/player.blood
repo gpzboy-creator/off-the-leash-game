@@ -1,0 +1,111 @@
+/// A player that plays by itself, for tests and for the picture behind the menu.
+namespace town
+
+/// A dog with ideas of its own, for the title screen and for the tests: goes to
+/// the nearest trouble and makes it. `shy` keeps away from the owner.
+pub fn bot(st: [i32], shy: bool) -> u32 {
+    if st[sim.ACT] != 0 && st[sim.ACT] != sim.BARK && st[sim.ACT] != sim.SHAKE { return 4 | MARK_HELD }
+    if st[LEASH] == 2 && st[COFFEE] > 2 {
+        // straight away from the table, or along whatever is in the way
+        let ax = (st[X] - st[ANX]) / 256
+        let ay = (st[Y] - st[ANY]) / 256
+        let turned = dist(st[VX], st[VY]) < 90 && st[TIME] % 120 > 60 && st[st[ANCHOR].to_u64() + 3] != 0
+        let fx: i32 = if turned { 0 - ay } else { ax }
+        let fy: i32 = if turned { ax } else { ay }
+        let away_x = fx - fy
+        let away_y = (fx + fy) * 2 / 3
+        let far = std.num.max(dist(away_x, away_y), 1)
+        return (away_x * 120 / far + 128).to_u32() << 8 | (away_y * 120 / far + 128).to_u32() << 16
+    }
+    if st[LEASH] == 1 && st[PEED] > 0 { return if st[POOPS] == 0 { 12 } else { 0 } }
+    if st[LEASH] == 1 && st[SPOT] != 0 { return MARK_TAP | MARK_HELD }
+    if st[LEASH] == 0 && st[SPOT] != 0 && st[danger.BLADDER] >= danger.MARK_COST && is_post(st[st[SPOT].to_u64()]) && st[AREA] < area_wanted(st) && st[OMODE] != 3 && st[HERE] != 1 { return MARK_TAP | MARK_HELD }
+    for i: u64 in 0..PAIR_N {
+        let b = PAIRS + i * PAIR_W
+        if st[b] == 2 && st[sim.ACT] == 0 && dist((st[b + 1] - st[X]) / 256, (st[b + 2] - st[Y]) / 256) < 110 { return BARK_TAP }
+    }
+    if st[BONE] == 1 && st[sim.ACT] == 0 && st[LEASH] == 0 && st[OMODE] != 3 && st[sim.CTX] == sim.BURY { return 12 }
+    if st[LEASH] == 0 && st[sim.ACT] == 0 && st[BONE] == 0 {
+        // a cat close by gets to hear it
+        for n: u64 in 0..danger.CAT_N {
+            let c = danger.CATS + n * danger.CAT_W
+            if st[c + 3] != danger.RUNS && dist(st[c + 1] - st[X] / 256, st[c + 2] - st[Y] / 256) < 76 { return BARK_TAP }
+        }
+    }
+    if st[LEASH] == 0 && st[danger.WARDEN] == danger.CHASES {
+        // run for it, in the picture's directions
+        let ax = (st[X] - st[danger.WARDEN + 1]) / 256
+        let ay = (st[Y] - st[danger.WARDEN + 2]) / 256
+        if dist(ax, ay) < 110 {
+            let right = ax - ay
+            let down = (ax + ay) * 2 / 3
+            let far = std.num.max(dist(right, down), 1)
+            return (right * 120 / far + 128).to_u32() << 8 | (down * 120 / far + 128).to_u32() << 16
+        }
+    }
+    let smitten = st[HERE] == 1
+    // a player on the way somewhere does not stop for every cup
+    let snack = st[TARGET] != 0 && (st[st[TARGET].to_u64()] == SCRAP || st[st[TARGET].to_u64()] == BAG)
+    if st[sim.ACT] == 0 && !snack && (st[TARGET] != 0 || st[sim.CTX] == sim.SHAKE || st[sim.CTX] == sim.POOP) && !smitten && st[OMODE] != 3 && st[LEASH] == 0 { return 12 }
+    let x = st[X] / 256
+    let y = st[Y] / 256
+    let best: i32 = 100000
+    let gx: i32 = 0
+    let gy: i32 = 0
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        let kind = st[e]
+        if st[e + 3] == 0 && (use_of(kind) != 0 || (kind == BONE_AT && st[BONE] == 0) || (is_post(kind) && st[e + 7] != 1) || kind == sim.POTS || kind == sim.TABLE || kind == sim.PIGEON) && !(kind == sim.MUD && st[sim.DIRT] > 60) {
+            let d = dist(st[e + 1] - x, st[e + 2] - y)
+            let risk: i32 = if st[LEASH] == 1 { if is_post(kind) { 0 } else { 5000 } } else if shy { std.num.max(260 - dist(st[e + 1] - st[OX] / 256, st[e + 2] - st[OY] / 256), 0) * 4 } else { 0 }
+            // what she still wants comes first
+            let done: i32 = if is_post(kind) { if st[AREA] >= area_wanted(st) { 900 } else { 0 } } else if kind == BONE_AT { -200 } else if st[CHAOS] >= 100 && (st[BURIED] >= bones_wanted(st) || use_of(kind) == 0) { 900 } else { 0 }
+            if d + risk + done < best {
+                best = d + risk + done
+                gx = st[e + 1] - x
+                gy = st[e + 2] - y
+            }
+        }
+    }
+    if st[BONE] == 1 {
+        // the nearest lawn
+        let lawns: [i32; 10] = [620, 560, 430, 560, 580, 250, 250, 270, 1230, 560]
+        let far_off: i32 = 99999
+        for i: u64 in 0..5 {
+            let d = dist(lawns[i * 2] - x, lawns[i * 2 + 1] - y)
+            if d < far_off {
+                far_off = d
+                gx = lawns[i * 2] - x
+                gy = lawns[i * 2 + 1] - y
+            }
+        }
+    }
+    // empty: to the fountain, until it is full enough to be worth the way
+    let drinking = st[danger.DRINKS] == 1 && st[danger.BLADDER] < 60
+    if st[LEASH] == 0 && (drinking || st[danger.BLADDER] < danger.MARK_COST) && st[AREA] < area_wanted(st) && !smitten {
+        gx = PLAZA_X - x
+        gy = PLAZA_Y - y
+    }
+    if smitten {
+        gx = st[HX] - x
+        gy = st[HY] - y
+    }
+    let away = dist(x - st[OX] / 256, y - st[OY] / 256)
+    if st[LEASH] == 0 && away < (if shy { 150 } else { 60 }) || (st[LEASH] == 0 && st[OMODE] == 3 && away < 170) {
+        gx = x - st[OX] / 256
+        gy = y - st[OY] / 256
+    }
+    // blocked by a trunk: slip around it
+    if dist(st[VX], st[VY]) < 90 && st[TIME] % 90 > 45 {
+        let turned = gx
+        gx = 0 - gy
+        gy = turned
+    }
+    let right = gx - gy
+    let down = (gx + gy) * 2 / 3
+    let len = std.num.max(dist(right, down), 1)
+    let sx = (right * 120 / len + 128).to_u32()
+    let sy = (down * 120 / len + 128).to_u32()
+    let tap: u32 = if st[TIME] % 240 == 200 && !shy { BARK_TAP } else { 0 }
+    sx << 8 | sy << 16 | tap
+}

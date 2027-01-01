@@ -1,0 +1,86 @@
+/// The three errands, and when the other dog shows up.
+namespace town
+
+// The errand list: three kinds of trouble at a time.
+fn counter(kind: i32) -> u64 {
+    match kind {
+        0 => sim.N_BINS,
+        1 => sim.N_BIRDS,
+        2 => sim.N_PEOPLE,
+        3 => sim.N_SMASH,
+        4 => sim.N_ROLLS,
+        5 => sim.N_DIGS,
+        6 => sim.N_STEALS,
+        _ => sim.N_PEES,
+    }
+}
+
+fn new_tasks(mut st: [i32]) {
+    let base = sim.roll(mut st, 8)
+    // 8 kinds, steps of 3: always three different ones
+    for i: u64 in 0..3 {
+        let kind = (base + i.to_i32() * 3) % 8
+        let amount: i32 = match kind {
+            0 => 2,
+            1 => 8,
+            2 => 2,
+            3 => 3,
+            5 => 2,
+            7 => 2,
+            _ => 1,
+        }
+        let t = TASKS + i * 3
+        st[t] = kind
+        st[t + 1] = amount
+        st[t + 2] = 0
+    }
+}
+
+/// Count what was done since the last frame. `was` holds the counters before it.
+fn tally(mut st: [i32], was: [i32; 8]) -> u32 {
+    let ev: u32 = 0
+    let done: i32 = 0
+    for i: u64 in 0..3 {
+        let t = TASKS + i * 3
+        let kind = st[t]
+        let old = st[t + 2]
+        let gained = st[counter(kind)] - was[kind.to_u64()]
+        st[t + 2] = std.num.min(old + gained, st[t + 1])
+        if old < st[t + 1] && st[t + 2] == st[t + 1] {
+            st[sim.SCORE] = st[sim.SCORE] + 100 * st[sim.ROUND]
+            mess(mut st, 8)
+            ev = ev | sim.EV_TASK
+        }
+        if st[t + 2] == st[t + 1] { done += 1 }
+    }
+    if done == 3 {
+        st[sim.SCORE] = st[sim.SCORE] + 400 * st[sim.ROUND]
+        new_tasks(mut st)
+    }
+    ev
+}
+
+/// The first mark makes her curious. With enough marks and chaos she is impressed.
+fn turn_up(mut st: [i32]) -> u32 {
+    let wanted = area_wanted(st)
+    st[IMPRESS] = std.num.min(st[CHAOS], 100) / 5 + std.num.min(st[AREA] * 55 / wanted, 55) + std.num.min(st[BURIED] * 25 / bones_wanted(st), 25)
+    if st[HERE] == 2 && st[IMPRESS] >= 100 {
+        st[HERE] = 1
+        return sim.EV_SHOWS
+    }
+    if st[HERE] != 0 || st[MARKS] == 0 { return 0 }
+    let spots: [i32; 12] = [130, 155, 880, 160, 1230, 560, 80, 716, 740, 716, 620, 424]
+    let best: i32 = -1
+    for i: u64 in 0..6 {
+        let d = dist(spots[i * 2] - st[X] / 256, spots[i * 2 + 1] - st[Y] / 256)
+        if d > best {
+            best = d
+            st[HX] = spots[i * 2]
+            st[HY] = spots[i * 2 + 1]
+        }
+    }
+    st[HFX] = st[HX] * 256
+    st[HFY] = st[HY] * 256
+    st[HERE] = 2
+    sim.EV_SHOWS
+}
