@@ -7,8 +7,9 @@ python3 -c "import base64;p=open('page.html',encoding='utf-8').read().replace('@
 # The page itself is not checked by Blood: at least its scripts have to parse.
 python3 - <<'P'
 import re,subprocess
-for i,s in enumerate(re.findall(r'<script(?![^>]*src=)[^>]*>(.*?)</script>',open('index.html',encoding='utf-8').read(),re.S)):
-    if s.lstrip().startswith('#version') or 'void main' in s[:4000] and 'gl_' in s[:4000] and 'const light' not in s: continue
-    f=f'/tmp/leash_page_{i}.mjs'; open(f,'w',encoding='utf-8').write(s); subprocess.run(['node','--check',f],check=True)
-print('ok: page scripts parse')
+n=0
+for tag,s in re.findall(r'<script([^>]*)>(.*?)</script>',open('index.html',encoding='utf-8').read(),re.S):
+    if 'x-' in tag or 'src=' in tag or 'json' in tag: continue   # shaders
+    f=f'/tmp/leash_page_{n}.mjs'; n+=1; open(f,'w',encoding='utf-8').write(s); subprocess.run(['node','--check',f],check=True)
+assert n; print('ok:',n,'page scripts parse')
 P
