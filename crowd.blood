@@ -85,7 +85,7 @@ fn cat(st: [i32], mut px: [u32], w: i32, c: u64) {
     if x < -40 || x > w + 40 { return }
     let t = st[c + 4]
     draw.made_of(mut px, 25, y)
-    draw.shade(mut px, draw.Pic { w, h: draw.TALL }, x, y, 15, 4)
+    draw.shade(mut px, draw.Pic { w, h: draw.TALL }, x, y, 11, 3)
     let f: i32 = match st[c + 3] {
         1 => 9 + sim.clamp(t * 9 / danger.SWIPE_LEN, 0, 8),
         2 => 19 + t / 3 % 8,
@@ -101,9 +101,9 @@ fn cat(st: [i32], mut px: [u32], w: i32, c: u64) {
         if u >= 0 && u < 12 {
             let p = draw.Pic { w, h: draw.TALL }
             for k: i32 in 0i32..3 {
-                for i: i32 in 0i32..std.num.min(u * 3, 14) { draw.rect(mut px, p, x + st[c + 5] * (20 + k * 5 + i / 3), y - 30 + k * 2 + i, 2, 2, draw.rgb(0xffffff)) }
+                for i: i32 in 0i32..std.num.min(u * 3, 14) { draw.rect(mut px, p, x + st[c + 5] * (14 + k * 5 + i / 3), y - 22 + k * 2 + i, 2, 2, draw.rgb(0xffffff)) }
             }
-        } else if u < 0 && t / 4 % 2 == 0 { noise(mut px, w, x, y - 40, t) }
+        } else if u < 0 && t / 4 % 2 == 0 { noise(mut px, w, x, y - 31, t) }
     }
 }
 

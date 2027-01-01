@@ -380,7 +380,7 @@ fn picture(kind: i32, flag: i32, variant: i32) -> i32 {
         12 => if used { if variant % 8 == 0 { scenery.BED_B } else { scenery.BED_WRECK } } else { if variant % 8 % town.FLOWERS == 0 { scenery.BED } else { scenery.BED_TULIP + variant % 8 % town.FLOWERS - 1 } },
         13 => if used { scenery.PICNIC_B } else { scenery.PICNIC },
         14 => scenery.BUSH,
-        15 => scenery.TREE,
+        15 => scenery.TREE_BIG + variant,
         16 => scenery.SLIDE,
         17 => scenery.FOUNTAIN,
         18 => scenery.POOP,
@@ -776,9 +776,11 @@ fn upright(st: [i32], mut px: [u32], w: i32, e: u64, x: i32, y: i32) {
         // see through a crown that covers the dog or the owner
         let ox = town.screen_x(st, st[town.OX], st[town.OY])
         let oy = town.screen_y(st, st[town.OX], st[town.OY])
-        let sheer = kind == town.TREE && ((y > gy && y - gy < 96 && sim.abs(x - gx) < 48) || (y > oy && y - oy < 82 && sim.abs(x - ox) < 44))
+        let sort: u64 = if kind == town.TREE { variant.to_u64() } else { 0 }
+        let low = town.CROWN_LOW[sort] - 40
+        let sheer = kind == town.TREE && ((y > gy && y - gy > low && y - gy < town.CROWN_TOP[sort] && sim.abs(x - gx) < town.CROWN_W[sort] + 10) || (y > oy && y - oy > low && y - oy < town.CROWN_TOP[sort] && sim.abs(x - ox) < town.CROWN_W[sort]))
         if kind == town.TREE {
-            draw.shade(mut px, at(w, y), x, G - 1, 26, 9)
+            draw.shade(mut px, at(w, y), x, G - 1, town.CROWN_W[sort] * 2 / 3, town.CROWN_W[sort] / 4)
         }
         if kind == town.BUSH { draw.shade(mut px, at(w, y), x, G - 1, 30, 11) }
         if kind == town.SWING {

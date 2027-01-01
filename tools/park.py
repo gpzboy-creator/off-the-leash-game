@@ -11,6 +11,8 @@ def main_part(a,all=False):
     a[a[...,3]<=127]=0; return a
 def load(n):
     im=Image.open(D+n+'.png').convert('RGBA')
+    if n.startswith('cat_'):   # a cat is smaller than a dog
+        k=.68; im=im.resize((round(im.width*k),round(im.height*k)),Image.BOX if 0 else 0)
     if n in BIGGER: im=im.resize((round(im.width*BIGGER[n]),round(im.height*BIGGER[n])),0)
     
     a=np.array(im).copy()
@@ -35,7 +37,7 @@ for n,fr in S:
     for i,f in enumerate(fr):
         ys,xs=np.nonzero(f[...,3]); y0,y1,x0,x1=ys.min(),ys.max()+1,xs.min(),xs.max()+1
         # animations keep the middle and the floor of their canvas
-        if anim and f.shape[0]>=64: g=fr[i//9*9] if n in('WARDEN','CAT') else fr[0]; gy,gx=np.nonzero(g[...,3]); cx=(gx.min()+gx.max()+1)//2; fy=gy.max()+1
+        if anim and (f.shape[0]>=64 or n=='CAT'): g=fr[i//9*9] if n in('WARDEN','CAT') else fr[0]; gy,gx=np.nonzero(g[...,3]); cx=(gx.min()+gx.max()+1)//2; fy=gy.max()+1
         else: cx=(x0+x1)//2; fy=y1-(13 if n in('RED','TAXI','VAN') else 0)
         if n.startswith('RAID'): cx,fy=79,55   # where the bin stands
         c=f[y0:y1,x0:x1]; k=((c[...,None,:3].astype(int)-p)**2).sum(-1).argmin(-1)+1; k[c[...,3]==0]=0
