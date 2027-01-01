@@ -209,7 +209,8 @@ fn warden(mut st: [i32]) -> u32 {
     let dx = st[town.X] / 256 - rx
     let dy = st[town.Y] / 256 - ry
     let d = town.dist(dx, dy)
-    let loose = st[town.LEASH] == 0 && st[town.HIDDEN] == 0 && st[sim.MODE] == 0 && st[town.WET] == 0
+    // a walking bin is no business of his
+    let loose = st[town.STUCK] == 0 && st[town.LEASH] == 0 && st[town.HIDDEN] == 0 && st[sim.MODE] == 0 && st[town.WET] == 0
     if st[w + 8] > 0 { st[w + 8] = st[w + 8] - 1 }
     if st[w + 5] > 0 { st[w + 5] = st[w + 5] - 1 }
     let mode = st[w]

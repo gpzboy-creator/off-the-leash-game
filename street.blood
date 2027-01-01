@@ -389,6 +389,9 @@ fn picture(kind: i32, flag: i32, variant: i32) -> i32 {
         26 => scenery.SWING,
         27 => scenery.SANDBOX,
         28 => scenery.SEESAW,
+        29 => if used { scenery.SMALL_BIN_B } else { scenery.SMALL_BIN },
+        30 => if used { scenery.BAG_B } else { scenery.BAG },
+        31 => scenery.BIT_CAN + variant,
         _ => -1,
     }
 }
@@ -810,6 +813,11 @@ fn upright(st: [i32], mut px: [u32], w: i32, e: u64, x: i32, y: i32) {
             } else { show_way(mut px, w, id, x, y, false, variant < 0) }
             // what it brought out lies in front
             if heap { show_way(mut px, w, scenery.LITTER, x + side * 30, y + 15, false, variant < 0) }
+        } else if (kind == town.BASKET || kind == town.BAG) && st[sim.ACT] == sim.STEAL && st[sim.ACT_E].to_u64() == e && st[sim.ACT_T] > 2 {
+            // somebody's nose is in it
+            show_way(mut px, w, id, x + draw.wave(st[sim.TICK] * 31) / 110, y, false, false)
+        } else if (kind == town.BASKET || kind == town.BAG) && flag != 0 {
+            show_way(mut px, w, id, x, y, false, (variant < 0) != (kind == town.BAG))
         } else if kind == town.BED && variant >= 8 {
             show_way(mut px, w, id, x, y, false, true)
         } else if kind == sim.BIN && st[sim.ACT] == sim.EAT && st[sim.ACT_E].to_u64() == e && st[sim.ACT_T] > 8 {
@@ -1020,21 +1028,59 @@ fn leash(st: [i32], mut px: [u32], w: i32, ox: i32, oy: i32, gx: i32, gy: i32) {
     }
 }
 
+/// The small bin on the dog's head, mouth down, over its eyes.
+fn stuck(st: [i32], mut px: [u32], w: i32, x: i32, y: i32) {
+    let p = draw.Pic { w, h: draw.TALL }
+    let n = scenery.SMALL_BIN.to_u64()
+    let iw = scenery.W[n]
+    let ih = scenery.H[n]
+    let t = st[sim.TICK]
+    let f = st[town.FACE]
+    let look = st[sim.LOOK]
+    let side: i32 = if look == 2 || look == 3 { 0 } else { 14 * f }
+    let shake: i32 = if st[sim.ACT] == sim.SHAKE { draw.wave(t * 40) / 50 } else { draw.wave(t * 9) / 110 }
+    let bob: i32 = if st[sim.STILL] == 1 { t / 8 % 2 } else { t / 4 % 3 }
+    let top = y - 46 + bob - st[sim.Y] / 256
+    for v: i32 in 0i32..ih - 3 {
+        for u: i32 in 0i32..iw {
+            let k = byte(scenery.OFF[n] + (ih - 1 - v) * iw + u)
+            if k != 0 { draw.put(mut px, p, x + side + shake - iw / 2 + u + f * v * 5 / ih, top + v, draw.rgb(scenery.PAL[(scenery.COLORS[n] + k).to_u64()])) }
+        }
+    }
+}
+
+/// Garbage in the air, from a hand to a bin, or almost.
+fn thrown(st: [i32], mut px: [u32], w: i32) {
+    for n: u64 in 0..town.THROW_N {
+        let q = town.THROWS + n * town.THROW_W
+        if st[q] > 0 {
+            let t = st[q]
+            let len = town.THROW_LEN
+            let mx = st[q + 1] * 256 + (st[q + 3] - st[q + 1]) * 256 * t / len
+            let my = st[q + 2] * 256 + (st[q + 4] - st[q + 2]) * 256 * t / len
+            let y = town.screen_y(st, mx, my)
+            let up = 24 * (len - t) / len + t * (len - t) * 4 * 20 / (len * len) + (if st[q + 6] == 1 { 22 * t / len } else { 0 })
+            draw.made_of(mut px, 25, y)
+            show(mut px, w, if st[q + 5] == town.SCRAPS { scenery.BAG } else { scenery.BIT_CAN + st[q + 5] }, town.screen_x(st, mx, my), y - up, false)
+        }
+    }
+}
+
 /// What landed on her head.
 fn hat(st: [i32], mut px: [u32], w: i32, x: i32, y: i32) {
     let p = draw.Pic { w, h: draw.TALL }
     let t = st[sim.TICK]
     if st[town.HAT] == 1 {
-        // a bin, upside down, three quarters of its size, and it rocks
-        let n = scenery.BIN.to_u64()
+        // a small bin, upside down, and it rocks
+        let n = scenery.SMALL_BIN.to_u64()
         let iw = scenery.W[n]
         let ih = scenery.H[n]
         let lean = draw.wave(t * 7) / 60
         // without the garbage at its mouth
-        for v: i32 in 0i32..(ih - 11) * 3 / 4 {
-            for u: i32 in 0i32..iw * 3 / 4 {
-                let k = byte(scenery.OFF[n] + (ih - 1 - v * 4 / 3) * iw + u * 4 / 3)
-                if k != 0 { draw.put(mut px, p, x - iw * 3 / 8 + u + lean * (24 - v) / 24, y - 58 + v, draw.rgb(scenery.PAL[(scenery.COLORS[n] + k).to_u64()])) }
+        for v: i32 in 0i32..ih - 3 {
+            for u: i32 in 0i32..iw {
+                let k = byte(scenery.OFF[n] + (ih - 1 - v) * iw + u)
+                if k != 0 { draw.put(mut px, p, x - iw / 2 + u + lean * (24 - v) / 24, y - 58 + v, draw.rgb(scenery.PAL[(scenery.COLORS[n] + k).to_u64()])) }
             }
         }
         return
@@ -1210,7 +1256,8 @@ pub fn frame(st: [i32], mut px: [u32], w: i32) {
         if k == 0 {
             dog(st, mut px, w, gx, gy)
             if st[town.BONE] > 0 && st[town.HIDDEN] == 0 && st[town.WET] == 0 { mouthful(st, mut px, w, gx, gy) }
-            if st[town.PEEL] > 0 && st[town.HIDDEN] == 0 && st[town.HOP_T] == 0 { peel(st, mut px, w, gx, gy) }
+            if st[town.STUCK] > 0 && st[town.HIDDEN] == 0 { stuck(st, mut px, w, gx, gy) }
+            if st[town.STUCK] == 0 && st[town.PEEL] > 0 && st[town.HIDDEN] == 0 && st[town.HOP_T] == 0 { peel(st, mut px, w, gx, gy) }
         } else if k == 1 {
             owner(st, mut px, w, ox, oy)
         } else if k == 2 {
@@ -1227,13 +1274,14 @@ pub fn frame(st: [i32], mut px: [u32], w: i32) {
         } else {
             let e = k.to_u64()
             let kind = st[e]
-            let stuff: i32 = if kind == town.TREE { 21 } else if kind == town.BUSH { 22 } else if kind == town.BED || kind == sim.POTS { 23 } else if kind == sim.HYDRANT || kind == sim.BIN || kind == sim.BENCH { 24 } else if kind == town.FOUNTAIN { 27 } else if kind == sim.PERSON || kind == sim.PIGEON || kind == town.DUCK { 25 } else { 20 }
+            let stuff: i32 = if kind == town.TREE { 21 } else if kind == town.BUSH { 22 } else if kind == town.BED || kind == sim.POTS { 23 } else if kind == sim.HYDRANT || kind == sim.BIN || kind == town.BASKET || kind == town.BAG || kind == sim.BENCH { 24 } else if kind == town.FOUNTAIN { 27 } else if kind == sim.PERSON || kind == sim.PIGEON || kind == town.DUCK { 25 } else { 20 }
             draw.made_of(mut px, stuff, town.screen_y(st, st[e + 1] * 256, st[e + 2] * 256))
             upright(st, mut px, w, e, town.screen_x(st, st[e + 1] * 256, st[e + 2] * 256), town.screen_y(st, st[e + 1] * 256, st[e + 2] * 256))
         }
     }
 
     draw.made_of(mut px, 25, std.num.max(oy, gy))
+    thrown(st, mut px, w)
     if st[town.CRASH_T] > 0 || st[town.MATE] != 0 || st[town.WIND] != 0 { couple(st, mut px, w, ox, oy) }
     if st[town.LEASH] == 1 { leash(st, mut px, w, ox, oy, gx, gy) }
     if st[town.LEASH] == 2 { leash(st, mut px, w, town.screen_x(st, st[town.ANX], st[town.ANY]), town.screen_y(st, st[town.ANX], st[town.ANY]), gx, gy) }

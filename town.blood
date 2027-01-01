@@ -201,6 +201,23 @@ pub const HOLE: i32 = 22
 pub const SWING: i32 = 26
 pub const SANDBOX: i32 = 27
 pub const SEESAW: i32 = 28
+pub const BASKET: i32 = 29     // a small bin in the park; flag 1 when it lies there
+pub const BAG: i32 = 30        // a bag of garbage beside a bin; flag 1 when it is torn
+pub const SCRAP: i32 = 31      // what somebody threw and missed; the variant is what it was
+pub const SCRAPS: i32 = 4      // can, peel, paper, cup
+const SCRAP_MAX: i32 = 9
+const BAG_MAX: i32 = 18
+const TEAR_LEN: i32 = 54
+const SNACK_LEN: i32 = 20
+pub const STUCK: u64 = 8890    // frames left with a small bin on the dog's own head
+pub const STUCKS: u64 = 8891   // how often that happened
+pub const MISSED: u64 = 8892   // counts what landed beside a bin
+const STUCK_LEN: i32 = 420
+// things in the air: frames gone + 1, from x, y, to x, y, what, 1 for a hit
+pub const THROWS: u64 = 8900
+pub const THROW_W: u64 = 8
+pub const THROW_N: u64 = 4
+pub const THROW_LEN: i32 = 34
 pub const BONE_AT: i32 = 24  // a bone on the ground; timer and variant as for the banana
 pub const MOUND: i32 = 25    // a buried one
 pub const SKIN_OF: i32 = 23   // of a banana; timer: still in the air, variant: thrown to the left or right
@@ -293,6 +310,107 @@ fn scatter(mut st: [i32], kind: i32, spots: [i32], count: i32) {
     }
 }
 
+/// A bag at the foot of a big bin: behind it on the left, on the right, or in front.
+fn leave_bag(mut st: [i32], x: i32, y: i32, place: i32) {
+    let dx: i32 = match place % 3 {
+        0 => -24,
+        1 => 21,
+        _ => 30,
+    }
+    let dy: i32 = match place % 3 {
+        0 => 2,
+        1 => -14,
+        _ => 6,
+    }
+    let bx = sim.clamp(x + dx, 34, WW - 34)
+    let by = sim.clamp(y + dy, TOP + 8, BOTTOM - 4)
+    add(mut st, BAG, bx, by, sim.roll(mut st, 2))
+}
+
+fn count_of(st: [i32], kind: i32) -> i32 {
+    let n: i32 = 0
+    for k: u64 in 0..PROP_N { if st[PROPS + k * PROP_W] == kind { n += 1 } }
+    n
+}
+
+/// Somebody who walks past a bin has something to throw away. Half of it lands beside.
+fn throw(mut st: [i32], e: u64) {
+    let px = st[e + 1]
+    let py = st[e + 2]
+    let best: i32 = 64
+    let bin: u64 = 0
+    for n: u64 in 0..PROP_N {
+        let b = PROPS + n * PROP_W
+        if (st[b] == sim.BIN || st[b] == BASKET) && st[b + 3] == 0 {
+            let d = dist(st[b + 1] - px, st[b + 2] - py)
+            if d < best && d > 16 {
+                best = d
+                bin = b
+            }
+        }
+    }
+    if bin == 0 { return }
+    for n: u64 in 0..THROW_N {
+        let q = THROWS + n * THROW_W
+        if st[q] == 0 {
+            let hit = sim.roll(mut st, 2)
+            let big = st[bin] == sim.BIN
+            st[q] = 1
+            st[q + 1] = px
+            st[q + 2] = py
+            st[q + 3] = st[bin + 1]
+            st[q + 4] = st[bin + 2]
+            // a whole bag, when it is a big bin
+            st[q + 5] = if big && sim.roll(mut st, 3) == 0 { SCRAPS } else { sim.roll(mut st, SCRAPS) }
+            if hit == 0 {
+                let side: i32 = if px < st[bin + 1] { -1 } else { 1 }
+                st[q + 3] = sim.clamp(st[bin + 1] + side * (15 + sim.roll(mut st, 12)), 34, WW - 34)
+                st[q + 4] = sim.clamp(st[bin + 2] + 6 + sim.roll(mut st, 14), TOP + 8, BOTTOM - 4)
+            }
+            st[q + 6] = hit
+            return
+        }
+    }
+}
+
+/// What was thrown comes down.
+fn throws(mut st: [i32]) -> u32 {
+    let ev: u32 = 0
+    for n: u64 in 0..THROW_N {
+        let q = THROWS + n * THROW_W
+        if st[q] > 0 {
+            st[q] = st[q] + 1
+            if st[q] > THROW_LEN {
+                let x = st[q + 3]
+                let y = st[q + 4]
+                let what = st[q + 5]
+                st[q] = 0
+                if st[q + 6] == 0 {
+                    st[MISSED] = st[MISSED] + 1
+                    let bag = what == SCRAPS
+                    let room = if bag { count_of(st, BAG) < BAG_MAX } else { count_of(st, SCRAP) < SCRAP_MAX }
+                    if room { add(mut st, if bag { BAG } else { SCRAP }, x, y, if bag { 0 } else { what }) }
+                }
+            }
+        }
+    }
+    ev
+}
+
+/// The small bin comes off the dog's head and lies where it fell.
+fn unstick(mut st: [i32]) -> u32 {
+    if st[STUCK] == 0 { return 0 }
+    st[STUCK] = 0
+    let x = sim.clamp(st[X] / 256 + 20 * st[FACE], 40, WW - 40)
+    let y = sim.clamp(st[Y] / 256 - 20 * st[FACE], TOP + 8, BOTTOM - 8)
+    add(mut st, BASKET, x, y, st[FACE])
+    let q = find_kind(st, BASKET, x, y)
+    if q != 0 { st[q + 3] = 1 }
+    burst(mut st, 6, x, y, 22, 900, 420, 2)
+    sim.points(mut st, 30)
+    sim.EV_SMASH
+}
+
 /// Lay out the neighborhood for the current round.
 pub fn enter(mut st: [i32]) {
     let view = st[VIEW_W]
@@ -345,6 +463,21 @@ pub fn enter(mut st: [i32]) {
     let picnics: [i32; 10] = [200, 330, 290, 300, 130, 246, 1230, 600, 700, 640]
     let hydrants: [i32; 12] = [300, 720, 600, 724, 936, 180, 60, 150, 936, 620, 1090, 640]
     scatter(mut st, sim.BIN, bins, 7)
+    // small ones along the paths, by the benches and the playground
+    let baskets: [i32; 24] = [186, 392, 340, 392, 676, 392, 856, 392, 414, 510, 232, 470, 560, 392, 480, 640, 780, 690, 1096, 410, 1250, 410, 1350, 420]
+    scatter(mut st, BASKET, baskets, 9)
+    // and whoever comes too late leaves the bag beside the big one
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        if st[e] == sim.BIN {
+            let bx = st[e + 1]
+            let by = st[e + 2]
+            let many = 1 + sim.roll(mut st, 3)
+            leave_bag(mut st, bx, by, 0)
+            if many > 1 { leave_bag(mut st, bx, by, 1) }
+            if many > 2 { leave_bag(mut st, bx, by, 2) }
+        }
+    }
     scatter(mut st, sim.MUD, muds, 3)
     scatter(mut st, BED, beds, 4)
     scatter(mut st, sim.POTS, pots, 8)
@@ -427,7 +560,7 @@ fn find_bin(st: [i32]) -> u64 {
     let found: u64 = 0
     for n: u64 in 0..PROP_N {
         let e = PROPS + n * PROP_W
-        if st[e] == sim.BIN {
+        if st[e] == sim.BIN || st[e] == BASKET {
             let d = dist(st[e + 1] - st[OX] / 256, st[e + 2] - st[OY] / 256) + if st[e + 3] != 0 { 500 } else { 0 }
             if d < best {
                 best = d
@@ -788,7 +921,7 @@ fn knock(mut st: [i32]) -> u32 {
         let dx = sim.abs(st[e + 1] - x)
         let dy = sim.abs(st[e + 2] - y)
         if (kind == TREE || kind == sim.HYDRANT) && dx < 13 && dy < 13 { return knocked(mut st, HIT_TREE, e) }
-        if kind == sim.BIN && st[HAT] == 0 && st[e + 3] == 0 && dx < 18 && dy < 18 { return knocked(mut st, HIT_BIN, e) }
+        if (kind == BASKET && st[HAT] == 0 && st[e + 3] == 0 && dx < 13 && dy < 13) || (kind == sim.BIN && st[HAT] == 0 && st[e + 3] == 0 && dx < 18 && dy < 18) { return knocked(mut st, HIT_BIN, e) }
         if kind == sim.BENCH && dx < 15 && dy < 27 { return knocked(mut st, HIT_BENCH, e) }
         if kind == sim.POTS && st[HAT] == 0 && st[e + 3] == 0 && dx < 21 && dy < 21 { return knocked(mut st, HIT_POTS, e) }
     }
@@ -897,10 +1030,10 @@ fn hat_off(mut st: [i32]) -> u32 {
     if was != 1 { return 0 }
     let x = st[OX] / 256 + 16
     let y = st[OY] / 256 + 10
-    add(mut st, sim.BIN, x, y, 1)
+    add(mut st, BASKET, x, y, 1)
     for n: u64 in 0..PROP_N {
         let e = PROPS + n * PROP_W
-        if st[e] == sim.BIN && st[e + 1] == x && st[e + 2] == y { st[e + 3] = 1 }
+        if st[e] == BASKET && st[e + 1] == x && st[e + 2] == y { st[e + 3] = 1 }
     }
     burst(mut st, 5, x, y, 16, 600, 300, 2)
     sim.EV_SMASH
@@ -1255,9 +1388,9 @@ fn plow(mut st: [i32], a: u64) -> u32 {
         if e != a && kind != 0 && sim.abs(st[e + 1] - x) < 31 && sim.abs(st[e + 2] - y) < 31 {
             let ex = st[e + 1]
             let ey = st[e + 2]
-            if st[e + 3] == 0 && (kind == sim.TABLE || kind == sim.POTS || kind == sim.BIN || kind == BED || kind == PICNIC) {
+            if st[e + 3] == 0 && (kind == sim.TABLE || kind == sim.POTS || kind == sim.BIN || kind == BASKET || kind == BAG || kind == BED || kind == PICNIC) {
                 st[e + 3] = 1
-                if kind == sim.BIN { st[e + 4] = 1 }
+                if kind == sim.BIN || kind == BASKET || kind == BAG { st[e + 4] = 1 }
                 st[TOWED] = st[TOWED] + 1
                 st[sim.N_SMASH] = st[sim.N_SMASH] + 1
                 trouble(mut st)
@@ -1486,6 +1619,7 @@ pub fn on_the_leash_again(mut st: [i32]) {
     st[danger.LIVES] = danger.HEARTS
     st[danger.SHIELD] = 0
     st[danger.OUCH_T] = 0
+    st[STUCK] = 0
     st[LEASH] = 1
     st[BELLY] = 1
     st[sim.STILL] = 1
@@ -1698,7 +1832,7 @@ fn use_of(kind: i32) -> i32 {
         4 => sim.EAT,
         9 => sim.WALLOW,
         12 => sim.DIG,
-        13 => sim.STEAL,
+        13 | 29 | 30 | 31 => sim.STEAL,
         _ => 0,
     }
 }
@@ -1828,6 +1962,8 @@ fn context(mut st: [i32]) {
             let d = dist(st[e + 1] - x, st[e + 2] - y)
             if kind == sim.PERSON && d < 74 { crowd = true }
             let use = use_of(kind)
+            // the small things only when there is nothing better
+            let d = if kind == SCRAP { d + 14 } else { d }
             if use != 0 && d < best && !(use == sim.WALLOW && st[sim.DIRT] >= 80) {
                 best = d
                 target = e.to_i32()
@@ -1861,6 +1997,11 @@ fn context(mut st: [i32]) {
     }
     // something on the head
     if what == sim.BARK && st[BONE] == 0 && st[PEEL] == 1 && st[HIDDEN] == 0 && st[HOP_T] == 0 && st[WET] == 0 { what = sim.SHAKE }
+    // with a bin on the head nothing else works
+    if st[STUCK] > 0 {
+        what = sim.SHAKE
+        target = 0
+    }
     // on soft ground a dog can always dig
     if what == sim.BARK && st[HIDDEN] == 0 && st[HOP_T] == 0 && st[WET] == 0 && st[BONE] == 0 && soft(x, y) { what = sim.DIG }
     st[sim.CTX] = what
@@ -1878,6 +2019,38 @@ fn stand(act: i32) -> i32 {
         7 => 26,
         _ => 0,
     }
+}
+
+/// The end of a meal from a bag, off the ground, or out of a small bin.
+fn garbage(mut st: [i32], e: u64) -> u32 {
+    let kind = st[e]
+    let x = st[e + 1]
+    let y = st[e + 2]
+    st[sim.ACT] = 0
+    st[sim.DIRT] = std.num.min(st[sim.DIRT] + (if kind == SCRAP { 3 } else { 14 }), 100)
+    if kind == SCRAP {
+        st[e] = 0
+        st[CHEW_T] = 70
+        sim.points(mut st, 15)
+        return sim.EV_TRICK | sim.EV_CHOMP
+    }
+    st[sim.N_BINS] = st[sim.N_BINS] + 1
+    st[BELLY] = std.num.min(st[BELLY] + 1, 2)
+    st[CHEW_T] = 160
+    trouble(mut st)
+    mess(mut st, 5)
+    sim.points(mut st, 30)
+    for color: i32 in [5i32, 6, 7, 8] { burst(mut st, 3, x, y, 10, 900, 420, color) }
+    if kind == BAG {
+        st[e + 3] = 1
+        st[e + 4] = st[FACE]
+        return sim.EV_TRICK | sim.EV_RUSTLE | turn_up_bone(mut st, x, y, 30)
+    }
+    // the last crumb was right at the bottom
+    st[e] = 0
+    st[STUCK] = STUCK_LEN
+    st[STUCKS] = st[STUCKS] + 1
+    sim.EV_TRICK | sim.EV_SMASH
 }
 
 fn begin(mut st: [i32], what: i32) {
@@ -2177,6 +2350,7 @@ fn mischief(mut st: [i32], held: bool) -> u32 {
             if q != 0 { st[q + 5] = 30 }
             ev = ev | sim.EV_PLOP
         }
+        if t == 12 { ev = ev | unstick(mut st) }
         if t == 12 && st[SHAKE_WET] > 30 { ev = ev | shower(mut st) }
         if t == 12 && st[SHAKE_MUD] >= 45 { ev = ev | splatter(mut st) }
         if st[sim.DIRT] > mud { st[sim.DIRT] = std.num.max(st[sim.DIRT] - 4, mud) }
@@ -2304,6 +2478,8 @@ fn mischief(mut st: [i32], held: bool) -> u32 {
         -46
     } else if act == sim.PEE {
         wide(st[e])
+    } else if st[e] == SCRAP || st[e] == BASKET || st[e] == BAG {
+        -20
     } else {
         stand(act)
     }
@@ -2375,7 +2551,10 @@ fn mischief(mut st: [i32], held: bool) -> u32 {
         }
     }
     // once it is down it is down: letting go only ends the meal
-    if t >= length_of(act) || (fallen && !held && t > RAID_OUT + 6) {
+    let small = act == sim.STEAL && (st[e] == SCRAP || st[e] == BASKET || st[e] == BAG)
+    if small && st[e] != SCRAP && t % 8 == 0 { burst(mut st, 3, x - 8 * st[FACE], y + 8 * st[FACE], 10, 800, 420, 5 + t / 8 % 4) }
+    if small && t >= (if st[e] == BAG { TEAR_LEN } else if st[e] == BASKET { RAID_TIP } else { SNACK_LEN }) { return ev | garbage(mut st, e) }
+    if (t >= length_of(act) && !small) || (fallen && !held && t > RAID_OUT + 6) {
         let who: u64 = match act {
             1 => sim.N_BINS,
             2 => sim.N_ROLLS,
@@ -2699,7 +2878,8 @@ pub fn free(st: [i32], x: i32, y: i32) -> bool {
         let rx: i32 = match kind {
             1 => 12,
             2 => 12,
-            4 => 13,
+            4 => 15,
+            29 => 9,
             15 => 11,
             16 => 16,
             17 => 30,
@@ -3146,6 +3326,7 @@ fn live(mut st: [i32]) -> u32 {
             // the first half second they slide
             if st[e + 5] > TIPSY + 70 && st[CRASH_T] == 0 { st[e + 1] = sim.clamp(st[e + 1] + (if st[e + 6] < 0 { -1 } else { 1 }), 40, WW - 40) }
             let held = st[sim.ACT] == sim.PEE && st[sim.ACT_E].to_u64() == e
+            if st[e + 3] == 0 && st[e + 5] == 0 && (t + n.to_i32() * 53) % 400 == 0 && sim.roll(mut st, 2) == 0 { throw(mut st, e) }
             if st[e + 3] > 0 {
                 st[e + 3] = st[e + 3] + 1
             } else if st[e + 5] == 0 && !held && st[MATE] != e.to_i32() && (t + n.to_i32() * 3) % 4 == 0 {
@@ -3172,6 +3353,7 @@ fn live(mut st: [i32]) -> u32 {
             if st[e + 3] > 110 { st[e] = 0 }
         }
     }
+    ev = ev | throws(mut st)
     for n: u64 in 0..FX_N {
         let e = FX + n * 4
         if st[e] != 0 {
@@ -3247,6 +3429,24 @@ pub fn step(mut st: [i32], input: u32) -> u32 {
     let sx: i32 = if input >> 8 & 0xffff == 0 { 0 } else { (input >> 8 & 255).to_i32() - 128 }
     let sy: i32 = if input >> 8 & 0xffff == 0 { 0 } else { (input >> 16 & 255).to_i32() - 128 }
 
+    if st[STUCK] > 0 {
+        // it sees nothing: every way is a little to the side
+        let a = draw.wave(st[sim.TICK] * 2) * 42 / 256
+        let c = draw.wave(a + 64)
+        let s = draw.wave(a)
+        let nx = (sx * c - sy * s) / 256
+        sy = sim.clamp((sx * s + sy * c) / 256, -127, 127)
+        sx = sim.clamp(nx, -127, 127)
+        // into something at a run, and it comes off
+        let fast = dist(sx, sy) > 70 && st[sim.ACT] == 0 && st[STUCK] < STUCK_LEN - 40
+        let ahead_x = (st[X] + sim.clamp((sx + sy) * 30, -2600, 2600)) / 256
+        let ahead_y = (st[Y] + sim.clamp((sy - sx) * 30, -2600, 2600)) / 256
+        st[STUCK] = st[STUCK] - 1
+        if st[STUCK] == 0 || (fast && !free(st, ahead_x, ahead_y)) {
+            st[STUCK] = 1
+            ev = ev | unstick(mut st) | sim.EV_HIT
+        }
+    }
     context(mut st)
     if st[CHEW_T] > 0 {
         st[CHEW_T] = st[CHEW_T] - 1
@@ -3372,7 +3572,9 @@ pub fn bot(st: [i32], shy: bool) -> u32 {
         }
     }
     let smitten = st[HERE] == 1
-    if st[sim.ACT] == 0 && (st[TARGET] != 0 || st[sim.CTX] == sim.SHAKE || st[sim.CTX] == sim.POOP) && !smitten && st[OMODE] != 3 && st[LEASH] == 0 { return 12 }
+    // a player on the way somewhere does not stop for every cup
+    let snack = st[TARGET] != 0 && (st[st[TARGET].to_u64()] == SCRAP || st[st[TARGET].to_u64()] == BAG)
+    if st[sim.ACT] == 0 && !snack && (st[TARGET] != 0 || st[sim.CTX] == sim.SHAKE || st[sim.CTX] == sim.POOP) && !smitten && st[OMODE] != 3 && st[LEASH] == 0 { return 12 }
     let x = st[X] / 256
     let y = st[Y] / 256
     let best: i32 = 100000
@@ -3994,6 +4196,33 @@ test "no crown hides a bush or a bin" {
         }
     }
     assert looked > 100
+}
+
+test "a small bin gets stuck on the head, and a shake throws it off" {
+    let st = fresh(9)
+    clear(mut st)
+    st[OX] = 60 * 256
+    st[OY] = 560 * 256
+    st[X] = 480 * 256
+    st[Y] = 480 * 256
+    add(mut st, BASKET, 495, 465, 0)
+    let _ = step(mut st, 0)
+    assert st[sim.CTX] == sim.STEAL
+    let _ = step(mut st, 12)
+    for _i: u64 in 0..110 { let _ = step(mut st, 4) }
+    assert st[STUCK] > 0 && count_of(st, BASKET) == 0 && st[sim.N_BINS] == 1
+    let _ = step(mut st, 0)
+    assert st[sim.CTX] == sim.SHAKE
+    let _ = step(mut st, 8)
+    for _i: u64 in 0..40 { let _ = step(mut st, 0) }
+    assert st[STUCK] == 0 && count_of(st, BASKET) == 1
+}
+
+test "people miss now and then, and the park does not fill up" {
+    let st = fresh(4)
+    for _i: u64 in 0..9000 { let _ = step(mut st, 0) }
+    assert st[MISSED] > 3
+    assert count_of(st, SCRAP) <= SCRAP_MAX && count_of(st, BAG) <= BAG_MAX
 }
 
 test "a raided bin falls to the dog and stays down" {
