@@ -1,0 +1,442 @@
+/// What costs a heart in the park: cars in the street, the warden, and cats. And what
+/// makes up for it: the children on the playground. Only a loose dog has to take care.
+namespace danger
+
+pub const LIVES: u64 = 9060    // hearts left
+pub const HEARTS: i32 = 3
+pub const HURTS: u64 = 9061    // counts every heart lost
+pub const HURT_BY: u64 = 9062  // and who took the last one
+pub const BY_CAR: i32 = 1
+pub const BY_WARDEN: i32 = 2
+pub const BY_CAT: i32 = 3
+pub const SHIELD: u64 = 9063   // frames in which nothing more can happen to it
+pub const OUCH_T: u64 = 9064   // frames left of flying and lying there
+const OUCH_X: u64 = 9065       // FP per frame, while it flies
+const OUCH_Y: u64 = 9066
+const OUCH_LEN: u64 = 9067     // how long this one takes
+pub const BLADDER: u64 = 9068  // 0 to 100
+pub const DRY: u64 = 9069      // counts the times that nothing came
+pub const DRINKS: u64 = 9070   // 1 while it drinks
+pub const MARK_COST: i32 = 12
+const HUG_CD: u64 = 9071
+pub const HUGS: u64 = 9072     // counts children that petted it
+pub const HUG_T: u64 = 9073    // frames left of that
+pub const HONKS: u64 = 9074    // counts horns
+const SPAWN: u64 = 9075        // 2 slots: frames until the next car in each lane
+pub const SCARED: u64 = 9077   // counts cats that ran from a bark
+
+// the warden: mode, x, y (FP), where to (dx, dy), timer, dodge, stop, frames until he cares again
+pub const WARDEN: u64 = 9080
+pub const PATROL: i32 = 1
+pub const WHISTLE: i32 = 2
+pub const CHASES: i32 = 3
+pub const WRITES: i32 = 4      // a ticket
+const SEES: i32 = 104
+
+// cats: 1 for there, x, y, mode, timer, 1 or -1 for right or left, goal x, y
+pub const CATS: u64 = 9100
+pub const CAT_W: u64 = 10
+pub const CAT_N: u64 = 4
+pub const LICKS: i32 = 0
+pub const HISSES: i32 = 1      // a warning, then the paw
+pub const RUNS: i32 = 2
+pub const SULKS: i32 = 3
+pub const SWIPE_AT: i32 = 34   // frames from the hiss to the paw
+pub const SWIPE_LEN: i32 = 58
+
+// cars: kind + 1, y (FP), speed, 1 toward us or -1 away, frames left of a horn
+pub const CARS: u64 = 9140
+pub const CAR_W: u64 = 6
+pub const CAR_N: u64 = 4
+
+/// Where the lane of a car lies.
+pub fn lane(way: i32) -> i32 { if way > 0 { town.STREET_A + 26 } else { town.STREET_B - 26 } }
+
+pub fn enter(mut st: [i32]) {
+    st[LIVES] = HEARTS
+    st[BLADDER] = 70
+    st[SPAWN] = 60
+    st[SPAWN + 1] = 200
+    st[WARDEN] = PATROL
+    st[WARDEN + 1] = 860 * 256
+    st[WARDEN + 2] = 716 * 256
+    st[WARDEN + 7] = 3
+    // one cat in each part of the park, two of them where the trees stand close
+    let homes: [i32; 8] = [560, 224, 880, 560, 330, 330, 620, 640]
+    for n: u64 in 0..CAT_N {
+        let c = CATS + n * CAT_W
+        st[c] = 1
+        st[c + 1] = homes[n * 2]
+        st[c + 2] = homes[n * 2 + 1]
+        st[c + 5] = if n % 2 == 0 { 1 } else { -1 }
+        st[c + 4] = n.to_i32() * 40
+    }
+}
+
+/// A heart less. It flies off in the direction dx, dy and lands on its back.
+fn hurt(mut st: [i32], by: i32, dx: i32, dy: i32, len: i32) -> u32 {
+    if st[SHIELD] > 0 || st[town.LEASH] != 0 || st[sim.MODE] != 0 { return 0 }
+    st[LIVES] = std.num.max(st[LIVES] - 1, 0)
+    st[HURTS] = st[HURTS] + 1
+    st[HURT_BY] = by
+    st[SHIELD] = len + 110
+    st[OUCH_T] = len
+    st[OUCH_LEN] = len
+    st[OUCH_X] = dx
+    st[OUCH_Y] = dy
+    st[sim.ACT] = 0
+    st[town.HIDDEN] = 0
+    st[town.HOP_T] = 0
+    st[town.VX] = 0
+    st[town.VY] = 0
+    st[sim.COMBO] = 1
+    if dx != dy { st[town.FACE] = if dx - dy > 0 { -1 } else { 1 } }
+    let x = st[town.X] / 256
+    let y = st[town.Y] / 256
+    town.burst(mut st, 10, x, y, 14, 900, 380, 2)
+    town.burst(mut st, 4, x, y, 16, 700, 420, 9)
+    sim.EV_HIT
+}
+
+/// In the air, then on its back. With no heart left she comes and takes it home.
+pub fn ouch(mut st: [i32]) -> u32 {
+    let t = st[OUCH_T] - 1
+    st[OUCH_T] = t
+    st[town.VX] = 0
+    st[town.VY] = 0
+    st[sim.STILL] = 1
+    st[sim.LOOK] = 0
+    let gone = st[OUCH_LEN] - t
+    let air = std.num.min(st[OUCH_LEN] / 2, 30)
+    if gone <= air {
+        st[sim.Y] = 256 * 34 * gone * (air - gone) * 4 / (air * air)
+        let x = st[town.X] + st[OUCH_X]
+        let y = st[town.Y] + st[OUCH_Y]
+        if town.free(st, x / 256, y / 256) {
+            st[town.X] = x
+            st[town.Y] = y
+        }
+        if gone == air {
+            let px = st[town.X] / 256
+            let py = st[town.Y] / 256
+            town.burst(mut st, 8, px, py, 3, 700, 200, 0)
+        }
+    } else { st[sim.Y] = 0 }
+    if t > 0 { return 0 }
+    st[sim.Y] = 0
+    if st[LIVES] > 0 { return 0 }
+    town.catch_dog(mut st)
+    sim.EV_CAUGHT
+}
+
+/// Is somebody who matters on the street ahead of a car? For a loose dog nobody brakes.
+fn blocked(st: [i32], way: i32, y: i32) -> bool {
+    let x = lane(way)
+    if way * (st[town.OY] / 256 - y) > 0 && way * (st[town.OY] / 256 - y) < 76 && sim.abs(st[town.OX] / 256 - x) < 52 { return true }
+    if st[town.LEASH] != 0 && way * (st[town.Y] / 256 - y) > 0 && way * (st[town.Y] / 256 - y) < 76 && sim.abs(st[town.X] / 256 - x) < 52 { return true }
+    for i: u64 in 0..town.PAIR_N {
+        let b = town.PAIRS + i * town.PAIR_W
+        if st[b] != 0 {
+            for k: u64 in [1u64, 8] {
+                let ahead = way * (st[b + k + 1] / 256 - y)
+                if ahead > 0 && ahead < 76 && sim.abs(st[b + k] / 256 - x) < 52 { return true }
+            }
+        }
+    }
+    let warden = way * (st[WARDEN + 2] / 256 - y)
+    if warden > 0 && warden < 76 && sim.abs(st[WARDEN + 1] / 256 - x) < 52 { return true }
+    // and the car in front
+    for n: u64 in 0..CAR_N {
+        let c = CARS + n * CAR_W
+        let ahead = way * (st[c + 1] / 256 - y)
+        if st[c] != 0 && st[c + 3] == way && ahead > 0 && ahead < 96 { return true }
+    }
+    false
+}
+
+fn cars(mut st: [i32]) -> u32 {
+    let ev: u32 = 0
+    for l: u64 in 0..2 {
+        st[SPAWN + l] = st[SPAWN + l] - 1
+        if st[SPAWN + l] <= 0 {
+            let more = std.num.min(st[sim.ROUND], 6) * 14
+            st[SPAWN + l] = 190 - more + sim.roll(mut st, 260)
+            let found: u64 = 0
+            for n: u64 in 0..CAR_N { if st[CARS + n * CAR_W] == 0 { found = CARS + n * CAR_W } }
+            if found != 0 {
+                let way: i32 = if l == 0 { 1 } else { -1 }
+                st[found] = 1 + sim.roll(mut st, 3)
+                st[found + 1] = (if way > 0 { -60 } else { 860 }) * 256
+                st[found + 2] = 0
+                st[found + 3] = way
+                st[found + 4] = 0
+            }
+        }
+    }
+    let x = st[town.X] / 256
+    let y = st[town.Y] / 256
+    for n: u64 in 0..CAR_N {
+        let c = CARS + n * CAR_W
+        if st[c] != 0 {
+            let way = st[c + 3]
+            let at = st[c + 1] / 256
+            let top = 700 + std.num.min(st[sim.ROUND], 6) * 40
+            let speed: i32 = if blocked(st, way, at) { std.num.max(st[c + 2] - 40, 0) } else { std.num.min(st[c + 2] + 14, top) }
+            st[c + 2] = speed
+            st[c + 1] = st[c + 1] + speed * way
+            if st[c + 4] > 0 { st[c + 4] = st[c + 4] - 1 }
+            let ahead = way * (y - at)
+            let beside = sim.abs(x - lane(way))
+            if ahead > 20 && ahead < 190 && beside < 34 && st[c + 4] == 0 && st[town.LEASH] == 0 && speed > 200 {
+                st[c + 4] = 70
+                st[HONKS] = st[HONKS] + 1
+            }
+            if beside < 24 && sim.abs(ahead) < 34 && speed > 200 && st[sim.Y] < 256 * 26 {
+                // off to the side of the street that is nearer
+                let side: i32 = if x < (town.STREET_A + town.STREET_B) / 2 { -560 } else { 560 }
+                ev = ev | hurt(mut st, BY_CAR, side, way * 200, 92)
+            }
+            if at < -90 || at > 880 { st[c] = 0 }
+        }
+    }
+    ev
+}
+
+fn warden(mut st: [i32]) -> u32 {
+    let w = WARDEN
+    let rx = st[w + 1] / 256
+    let ry = st[w + 2] / 256
+    let dx = st[town.X] / 256 - rx
+    let dy = st[town.Y] / 256 - ry
+    let d = town.dist(dx, dy)
+    let loose = st[town.LEASH] == 0 && st[town.HIDDEN] == 0 && st[sim.MODE] == 0 && st[town.WET] == 0
+    if st[w + 8] > 0 { st[w + 8] = st[w + 8] - 1 }
+    if st[w + 5] > 0 { st[w + 5] = st[w + 5] - 1 }
+    let mode = st[w]
+    let gx: i32 = 0
+    let gy: i32 = 0
+    let pace: i32 = 150
+    if mode == WHISTLE {
+        st[w + 3] = dx
+        st[w + 4] = dy
+        if st[w + 5] == 0 {
+            st[w] = CHASES
+            st[w + 5] = 330
+        }
+        return 0
+    } else if mode == WRITES {
+        if st[w + 5] == 0 { st[w] = PATROL }
+        return 0
+    } else if mode == CHASES {
+        if d < 24 && loose {
+            let ev = hurt(mut st, BY_WARDEN, dx * 9, dy * 9, 64)
+            if ev != 0 {
+                st[w] = WRITES
+                st[w + 5] = 200
+                st[w + 8] = 900
+                return ev
+            }
+        }
+        // out of sight, or out of breath
+        if !loose || d > 230 || st[w + 5] == 0 {
+            st[w] = PATROL
+            st[w + 8] = 480
+            return 0
+        }
+        gx = dx
+        gy = dy
+        pace = std.num.min(325 + st[sim.ROUND] * 16, 430)
+    } else {
+        // trouble in front of his eyes, or a loose dog right under his nose
+        let sight: i32 = if st[town.STREAK] < 80 { SEES + 40 } else { SEES }
+        let facing = dx * st[w + 3] + dy * st[w + 4] > 0
+        if loose && st[w + 8] == 0 && st[SHIELD] == 0 && st[town.TIME] > 300 && ((d < sight && facing) || d < 44) {
+            st[w] = WHISTLE
+            st[w + 5] = 46
+            return sim.EV_HUH
+        }
+        let stops: [i32; 16] = [860, 716, 700, 424, 870, 150, 560, 154, 300, 424, 90, 560, 250, 716, 560, 690]
+        let k = (st[w + 7] % 8 * 2).to_u64()
+        gx = stops[k] - rx
+        gy = stops[k + 1] - ry
+        if town.dist(gx, gy) < 12 { st[w + 7] = (st[w + 7] + 1 + sim.roll(mut st, 2)) % 8 }
+    }
+    st[w + 3] = gx
+    st[w + 4] = gy
+    // he walks the way the owner does: lend him her place for a moment
+    let ox = st[town.OX]
+    let oy = st[town.OY]
+    let stride = st[town.STRIDE]
+    let dodge = st[town.DODGE]
+    st[town.OX] = st[w + 1]
+    st[town.OY] = st[w + 2]
+    st[town.DODGE] = st[w + 6]
+    town.stroll(mut st, gx, gy, pace)
+    st[w + 1] = st[town.OX]
+    st[w + 2] = st[town.OY]
+    st[w + 6] = st[town.DODGE]
+    st[town.OX] = ox
+    st[town.OY] = oy
+    st[town.STRIDE] = stride
+    st[town.DODGE] = dodge
+    0
+}
+
+fn cats(mut st: [i32]) -> u32 {
+    let ev: u32 = 0
+    for n: u64 in 0..CAT_N {
+        let c = CATS + n * CAT_W
+        let dx = st[town.X] / 256 - st[c + 1]
+        let dy = st[town.Y] / 256 - st[c + 2]
+        let d = town.dist(dx, dy)
+        let there = st[town.HIDDEN] == 0 && st[town.WET] == 0 && st[sim.MODE] == 0
+        st[c + 4] = st[c + 4] + 1
+        let woof = st[sim.ACT] == sim.BARK && (st[sim.ACT_T] == sim.WOOF_1 || st[sim.ACT_T] == sim.WOOF_2) && d < 120
+        if woof && st[c + 3] != RUNS {
+            // to the far side of the nearest lawn that is not the dog's
+            let places: [i32; 20] = [560, 224, 880, 560, 330, 330, 620, 640, 110, 250, 840, 230, 400, 620, 1240, 590, 1180, 480, 760, 650]
+            let best: i32 = -9999
+            for k: u64 in 0..10 {
+                let far = town.dist(places[k * 2] - st[town.X] / 256, places[k * 2 + 1] - st[town.Y] / 256)
+                let way = town.dist(places[k * 2] - st[c + 1], places[k * 2 + 1] - st[c + 2])
+                let good = std.num.min(far, 260) * 2 - way + sim.roll(mut st, 60)
+                // the street is for dogs
+                let same = (places[k * 2] < town.STREET_A) == (st[c + 1] < town.STREET_A)
+                if good > best && same {
+                    best = good
+                    st[c + 6] = places[k * 2]
+                    st[c + 7] = places[k * 2 + 1]
+                }
+            }
+            st[c + 3] = RUNS
+            st[c + 4] = 0
+            st[SCARED] = st[SCARED] + 1
+            town.mess(mut st, 3)
+            sim.points(mut st, 25)
+            return ev
+        }
+        if st[c + 3] == RUNS {
+            let gx = st[c + 6] - st[c + 1]
+            let gy = st[c + 7] - st[c + 2]
+            let far = std.num.max(town.dist(gx, gy), 1)
+            if gx != gy { st[c + 5] = if gx - gy > 0 { 1 } else { -1 } }
+            if far < 5 {
+                st[c + 3] = LICKS
+                st[c + 4] = 0
+            } else {
+                st[c + 1] = st[c + 1] + sim.clamp(gx * 3 / far + sim.clamp(gx, -1, 1) * (if sim.abs(gx) * 3 > sim.abs(gy) { 1 } else { 0 }), -3, 3)
+                st[c + 2] = st[c + 2] + sim.clamp(gy * 3 / far + sim.clamp(gy, -1, 1) * (if sim.abs(gy) * 3 > sim.abs(gx) { 1 } else { 0 }), -3, 3)
+            }
+        } else if st[c + 3] == HISSES {
+            if dx != dy { st[c + 5] = if dx - dy > 0 { 1 } else { -1 } }
+            if st[c + 4] == SWIPE_AT && d < 42 && there { ev = ev | hurt(mut st, BY_CAT, dx * 420 / std.num.max(d, 1), dy * 420 / std.num.max(d, 1), 46) }
+            if st[c + 4] >= SWIPE_LEN {
+                st[c + 3] = SULKS
+                st[c + 4] = 0
+            }
+        } else if st[c + 3] == SULKS {
+            if st[c + 4] > 70 { st[c + 3] = LICKS }
+        } else if d < 46 && there && st[SHIELD] == 0 && st[town.LEASH] == 0 {
+            st[c + 3] = HISSES
+            st[c + 4] = 0
+        }
+    }
+    ev
+}
+
+/// The bladder fills slowly by itself, and quickly where there is water.
+fn drink(mut st: [i32]) {
+    let x = st[town.X] / 256
+    let y = st[town.Y] / 256
+    let t = st[sim.TICK]
+    let at_water = st[town.WET] == 1 || town.dist(x - town.PLAZA_X, y - town.PLAZA_Y) < 56
+    st[DRINKS] = if at_water && st[BLADDER] < 100 && st[sim.ACT] == 0 { 1 } else { 0 }
+    if (st[DRINKS] == 1 && t % 3 == 0) || t % 100 == 0 { st[BLADDER] = std.num.min(st[BLADDER] + 1, 100) }
+}
+
+/// One trip of a child: how far along it is, out of 420 frames.
+pub const TRIP: i32 = 420
+pub fn trip(st: [i32], who: i32) -> i32 { (st[sim.TICK] + who * 210) % TRIP }
+
+pub const SLIDE_X: i32 = 140
+pub const SLIDE_Y: i32 = 580
+
+/// Where a child on the slide is: x and y on the map, and the height above the ground.
+pub fn child(st: [i32], who: i32) -> (i32, i32, i32) { child_at(trip(st, who)) }
+
+pub fn child_at(t: i32) -> (i32, i32, i32) {
+    let sx = SLIDE_X
+    let sy = SLIDE_Y
+    // up the ladder, a moment of courage, and down
+    if t < 70 { return (sx + 6, sy - 28, t * 38 / 70) }
+    if t < 96 { return (sx + 2, sy - 29, 38) }
+    if t < 136 {
+        let u = t - 96
+        let f = u * u * 256 / 1600
+        return (sx + 2 - 5 * f / 256, sy - 29 + 58 * f / 256, 38 - 34 * f / 256)
+    }
+    if t < 166 { return (sx - 3, sy + 29, 4) }
+    // and round to the ladder again
+    let way: [i32; 10] = [sx - 4, sy + 42, sx + 42, sy + 38, sx + 52, sy - 20, sx + 36, sy - 48, sx + 7, sy - 36]
+    let u = std.num.min((t - 166) * 4 * 256 / 246, 1023)
+    let k = (u / 256 * 2).to_u64()
+    let f = u % 256
+    (way[k] + (way[k + 2] - way[k]) * f / 256, way[k + 1] + (way[k + 3] - way[k + 1]) * f / 256, 0)
+}
+
+/// A child that runs by stops for a clean dog, and that heals.
+fn children(mut st: [i32]) -> u32 {
+    if st[HUG_CD] > 0 { st[HUG_CD] = st[HUG_CD] - 1 }
+    if st[HUG_T] > 0 { st[HUG_T] = st[HUG_T] - 1 }
+    if st[HUG_CD] > 0 || st[town.LEASH] != 0 || st[LIVES] >= HEARTS || st[sim.DIRT] > 50 || st[sim.MODE] != 0 { return 0 }
+    for who: i32 in 0i32..2 {
+        let (x, y, z) = child(st, who)
+        if z < 8 && town.dist(x - st[town.X] / 256, y - st[town.Y] / 256) < 30 {
+            st[LIVES] = st[LIVES] + 1
+            st[HUGS] = st[HUGS] + 1
+            st[HUG_CD] = 1200
+            st[HUG_T] = 90
+            return sim.EV_PICK
+        }
+    }
+    0
+}
+
+pub fn step(mut st: [i32]) -> u32 {
+    if st[SHIELD] > 0 { st[SHIELD] = st[SHIELD] - 1 }
+    drink(mut st)
+    cars(mut st) | warden(mut st) | cats(mut st) | children(mut st)
+}
+
+test "a car takes a heart, three of them end the trip" {
+    let st = [0i32; 11200]
+    town.enter(mut st)
+    st[town.TIME] = 400
+    for n: i32 in 0i32..3 {
+        st[SHIELD] = 0
+        st[town.X] = lane(1) * 256
+        st[town.Y] = 560 * 256
+        st[CARS] = 1
+        st[CARS + 1] = 530 * 256
+        st[CARS + 2] = 800
+        st[CARS + 3] = 1
+        let ev = cars(mut st)
+        assert ev & sim.EV_HIT != 0
+        assert st[LIVES] == 2 - n
+        let last: u32 = 0
+        for _i: i32 in 0i32..92 { last = last | ouch(mut st) }
+        assert (last & sim.EV_CAUGHT != 0) == (n == 2)
+    }
+}
+
+test "cars wait for her, not for a loose dog" {
+    let st = [0i32; 11200]
+    town.enter(mut st)
+    st[CARS] = 1
+    st[CARS + 1] = 300 * 256
+    st[CARS + 3] = 1
+    st[town.OX] = lane(1) * 256
+    st[town.OY] = 424 * 256
+    for _i: i32 in 0i32..400 { let _ = cars(mut st) }
+    assert st[CARS + 1] / 256 < 410
+}

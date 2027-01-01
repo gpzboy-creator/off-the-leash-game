@@ -33,7 +33,7 @@ void main(){float a=(uv.x-.5)*6.28318,e=uv.y*3.14159;vec3 d=vec3(sin(a)*sin(e),-
 // From every point walk toward the sun, over the ground and up. Something that stands
 // at the place we pass, and is that high, throws its shadow here.
 vec2 walk(vec3 p,vec3 own,float first){
- if(home>.5){vec2 i=vec2(p.x,p.y*.5)+cam-vec2(760.,150.),W=vec2(i.y+i.x*.5-400.,i.y-i.x*.5-200.),K=vec2(L.x+L.y,L.y-L.x)*.5;float t=-W.x/K.x;if(window(W.y+K.y*t,p.z+L.z*t)<.5)return vec2(1.,min(t,70.));}
+ if(home>.5){vec2 i=vec2(p.x,p.y*.5)+cam-vec2(890.,150.),W=vec2(i.y+i.x*.5-400.,i.y-i.x*.5-200.),K=vec2(L.x+L.y,L.y-L.x)*.5;float t=-W.x/K.x;if(window(W.y+K.y*t,p.z+L.z*t)<.5)return vec2(1.,min(t,70.));}
  for(int i=0;i<62;i++){float s=first+float(i)*2.7;vec3 q=p+L*s;ivec2 g=ivec2(floor(vec2(q.x,q.y*.5-q.z)));if(g.x<0||g.y<0||g.x>=int(size.x))break;if(g.y>=int(size.y))continue;
   vec3 w=what(g);if(!stands(w.x)||(w.x==own.x&&w.y==own.y))continue;float deep=w.x==21.?15.:w.x==26.?30.:w.x==22.||w.x==23.?10.:6.;if(abs(w.y*2.-q.y)<deep)return vec2(1.,s);}return vec2(0.,60.);}
 void main(){ivec2 g=ivec2(gl_FragCoord.xy);vec3 w=what(g);vec2 a=walk(vec3(float(g.x)+.5,float(g.y)*2.+1.,0.),vec3(-1.),2.);
@@ -43,8 +43,8 @@ void main(){ivec2 g=ivec2(gl_FragCoord.xy);vec3 w=what(g);vec2 a=walk(vec3(float
 <script id="wavefs" type="x-shader">in vec2 uv;out vec4 o;uniform vec4 who[8];uniform vec2 res;
 // The pond's surface as a real wave equation; swimmers push it.
 void main(){vec2 e=1./res,h=texture(Wave,uv).xy;float n=texture(Wave,uv+vec2(e.x,0)).x+texture(Wave,uv-vec2(e.x,0)).x+texture(Wave,uv+vec2(0,e.y)).x+texture(Wave,uv-vec2(0,e.y)).x;
- float v=(n*.5-h.y)*.986;vec2 p=(uv-.5)*vec2(180.,136.);for(int i=0;i<8;i++){vec2 d=p-who[i].xy;v-=who[i].z*exp(-dot(d,d)/who[i].w);}
- float r=dot(p/vec2(84.,62.),p/vec2(84.,62.));if(r>1.)v*=.82;o=vec4(v,h.x,0.,1.);}
+ float v=(n*.5-h.y)*.986;vec2 p=(uv-.5)*vec2(222.,168.);for(int i=0;i<8;i++){vec2 d=p-who[i].xy;v-=who[i].z*exp(-dot(d,d)/who[i].w);}
+ float r=dot(p/vec2(104.,76.),p/vec2(104.,76.));if(r>1.)v*=.82;o=vec4(v,h.x,0.,1.);}
 </script>
 
 <script id="mainfs" type="x-shader">in vec2 uv;layout(location=0)out vec4 o;
@@ -69,7 +69,7 @@ bool same(vec3 a,ivec2 g){vec3 b=what(g);return a.x==b.x&&a.y==b.y;}
 void main(){
  vec2 g=vec2(uv.x,1.-uv.y)*size;ivec2 gi=ivec2(g);vec3 w=what(gi);float m=w.x,foot=w.y,hi=w.z;vec3 old=texelFetch(A,gi,0).rgb;
  bool up=stands(m);
- vec2 iso=g+cam-vec2(760.,150.),W=vec2(iso.y+iso.x*.5,iso.y-iso.x*.5);
+ vec2 iso=g+cam-vec2(890.,150.),W=vec2(iso.y+iso.x*.5,iso.y-iso.x*.5);
  if(m==31.){o=vec4(lin(old),0.);return;}
  vec3 c=lin(old),N=vec3(0,0,1);vec3 glow=vec3(0.);float rough=.7,thin=0.,leafy=0.,crest=0.;
  if(up){
@@ -97,7 +97,7 @@ void main(){
   c=mix(c,pc,f[1]);rough=r;
   if(f[2]>0.){vec3 x;float a,b,q;float d=.35;ground(m,W+vec2(d,-d),old,x,a,q);ground(m,W+vec2(d,d),old,x,b,q);if(m==28.){a=fbm((W+vec2(d,-d))*.5)*1.5;b=fbm((W+vec2(d,d))*.5)*1.5;}N=normalize(vec3(-(vec2(a,b)-h)/d*.33*f[2],1.));}
   // damp around the pond
-  vec2 pd=(W-vec2(770.,470.))/vec2(84.,62.);float wet=smoothstep(1.32,1.02,dot(pd,pd));if(m==6.&&dot(pd,pd)<1.2)c=mix(c,vec3(.34,.25,.15)*(.7+.6*fbm(W*.5)),f[1]);if(m==2.||m==6.){c*=mix(1.,.55,wet*f[3]);rough=mix(rough,.12,wet);}
+  vec2 pd=(W-vec2(730.,276.))/vec2(104.,76.);float wet=smoothstep(1.32,1.02,dot(pd,pd));if(m==6.&&dot(pd,pd)<1.2)c=mix(c,vec3(.34,.25,.15)*(.7+.6*fbm(W*.5)),f[1]);if(m==2.||m==6.){c*=mix(1.,.55,wet*f[3]);rough=mix(rough,.12,wet);}
  }
  // whose ground it is, and what the owner sees
  if(!up){int ov=int(texelFetch(T,gi,0).a*255.+.5),who=ov&3;if(who>0){vec3 k=who==1?vec3(1.,.64,.014):who==2?vec3(.042,.24,.87):vec3(.43,.07,.87);c=(ov&4)>0?((gi.x+gi.y)%2==0?k:c):mix(c,k,.3);}if((ov&8)>0)glow=(ov&16)>0?vec3(1.,.11,.045):vec3(1.,.87,.2);}
@@ -116,11 +116,11 @@ void main(){
  vec3 sun=mix(vec3(.55),SUN,f[5])*(1.+.15*home),col;
  if(m==4.){
   // water: three sizes of ripple and the waves of whoever swims
-  vec2 q=vec2(iso.x,iso.y*2.),pu=(W-vec2(770.,470.))/vec2(180.,136.)+.5;float hs=0.;vec2 gw=vec2(0.);
-  {vec2 e=vec2(1./180.,1./136.)*1.2;hs=texture(Wave,pu).x;float ax=texture(Wave,pu+vec2(e.x,0)).x-hs,ay=texture(Wave,pu+vec2(0,e.y)).x-hs;gw=vec2(ax-ay,ax+ay)*.5;}
+  vec2 q=vec2(iso.x,iso.y*2.),pu=(W-vec2(730.,276.))/vec2(222.,168.)+.5;float hs=0.;vec2 gw=vec2(0.);
+  {vec2 e=vec2(1./222.,1./168.)*1.2;hs=texture(Wave,pu).x;float ax=texture(Wave,pu+vec2(e.x,0)).x-hs,ay=texture(Wave,pu+vec2(0,e.y)).x-hs;gw=vec2(ax-ay,ax+ay)*.5;}
   vec2 rp=vec2(0.);float amp=1.;for(int i=0;i<3;i++){float k=i==0?.07:i==1?.21:.6;vec2 z=q*k+vec2(time*(.5+.25*float(i)),-time*.35)*(i==1?-1.:1.);float e=.15,a=vn(z);rp+=vec2(vn(z+vec2(e,0))-a,vn(z+vec2(0,e))-a)/e*amp*.13;amp*=.75;}
   N=normalize(vec3(-(rp+gw*1.5)*f[2],1.));
-  float d=length((W-vec2(770.,470.))/vec2(84.,62.));vec3 deep=mix(vec3(.07,.34,.33),vec3(.012,.115,.15),smoothstep(1.,.45,d));
+  float d=length((W-vec2(730.,276.))/vec2(104.,76.));vec3 deep=mix(vec3(.07,.34,.33),vec3(.012,.115,.15),smoothstep(1.,.45,d));
   c=mix(c,deep*(.8+.4*fbm(W*.08)),max(f[1],f[3]));
   vec3 R=reflect(-V,N);R.z=abs(R.z);float nv=max(dot(N,V),0.),F=.06+.94*pow(1.-nv,3.2);
   vec3 env=mix(vec3(.45,.68,.80),textureLod(Sky,dirUV(R),1.5).rgb*vec3(.72,.86,1.),f[5]);
@@ -149,7 +149,7 @@ void main(){
 </script>
 
 <script id="dropvs" type="x-shader">layout(location=0)in vec2 q;layout(location=1)in vec4 a;layout(location=2)in vec4 b;out vec2 k;out float al,vv;out vec2 gp;
-void main(){vec2 p=vec2(a.x,a.y*.5-a.z)-cam+vec2(760.,150.),e=vec2(b.x,b.y*.5-b.z)*.045;float l=length(e);vec2 d=l>.01?e/l:vec2(0,1),n=vec2(-d.y,d.x);float r=b.w;vec2 z=p+n*q.x*r+d*q.y*(r+l);gp=z;k=q;al=a.w;vv=a.y-cam.y*2.+300.;gl_Position=vec4(z.x/size.x*2.-1.,1.-z.y/size.y*2.,0,1);}
+void main(){vec2 p=vec2(a.x,a.y*.5-a.z)-cam+vec2(890.,150.),e=vec2(b.x,b.y*.5-b.z)*.045;float l=length(e);vec2 d=l>.01?e/l:vec2(0,1),n=vec2(-d.y,d.x);float r=b.w;vec2 z=p+n*q.x*r+d*q.y*(r+l);gp=z;k=q;al=a.w;vv=a.y-cam.y*2.+300.;gl_Position=vec4(z.x/size.x*2.-1.,1.-z.y/size.y*2.,0,1);}
 </script>
 <script id="dropfs" type="x-shader">in vec2 k;in float al,vv;in vec2 gp;out vec4 o;
 void main(){vec3 w=what(ivec2(gp));if(stands(w.x)&&w.x!=27.&&w.y*2.>vv+5.)discard;float d=1.-dot(k,k);if(d<0.)discard;float s=1.-texture(S,gp/size).r;vec3 c=vec3(.62,.72,.80)*.7+SUN*(.12+.5*s);o=vec4(c*al*d*f[9],al*d*.55*f[9]);}
@@ -191,12 +191,12 @@ function fit(w,h,cssW,cssH){const d=Math.min(devicePixelRatio||1,1.5)*me.quality
 const pool=Array.from({length:MAX},()=>({l:0}));let next=0;
 const emit=(x,y,z,vx,vy,vz,l,r)=>{const p=pool[next=(next+1)%MAX];Object.assign(p,{x,y,z,vx,vy,vz,l,t:l,r})};
 const R=(a,b)=>a+Math.random()*(b-a);let last=[],who=new Float32Array(32);
-function water(s,dt){if(U.home)return;const swim=[];if(s[670])swim.push([s[640]/256,s[641]/256,1,'d']);for(let i=1900;i<3100;i+=8)if(s[i]===19&&swim.length<8){const x=s[i+1]-770,y=s[i+2]-470;if(x*x/7056+y*y/3844<.95)swim.push([s[i+1],s[i+2],.35,i])}
- who.fill(0);const now={};swim.forEach(([x,y,big,k],i)=>{const o=last[k]||[x,y],vx=(x-o[0])/dt,vy=(y-o[1])/dt,v=Math.min(Math.hypot(vx,vy),160);now[k]=[x,y];who.set([x-770,y-470,big*(.006+v*.00042)*(1+.5*Math.sin(U.time*9+i)),big>.5?34:12],i*4);
+function water(s,dt){if(U.home)return;const swim=[];if(s[670])swim.push([s[640]/256,s[641]/256,1,'d']);for(let i=9200;i<10800;i+=8)if(s[i]===19&&swim.length<8){const x=s[i+1]-730,y=s[i+2]-276;if(x*x/7056+y*y/3844<.95)swim.push([s[i+1],s[i+2],.35,i])}
+ who.fill(0);const now={};swim.forEach(([x,y,big,k],i)=>{const o=last[k]||[x,y],vx=(x-o[0])/dt,vy=(y-o[1])/dt,v=Math.min(Math.hypot(vx,vy),160);now[k]=[x,y];who.set([x-730,y-276,big*(.006+v*.00042)*(1+.5*Math.sin(U.time*9+i)),big>.5?34:12],i*4);
   // to picture space: u right, v toward us
   const u=x-y,w=x+y,du=vx-vy,dw=vx+vy;if(big>.5&&v>14)for(let n=0;n<(phone?7:16);n++){const side=n%2?1:-1,l=Math.hypot(du,dw)||1,nx=-dw/l*side,ny=du/l*side,a=R(-9,13);emit(u+du/l*a+nx*8,w+dw/l*a+ny*8,R(0,3),du*.45+nx*R(8,38),dw*.45+ny*R(8,38),R(18,62),R(.35,.75),R(.35,.85))}if(big>.5&&v>14&&Math.random()<.5)emit(u-du*.05,w-dw*.05,3,du*.2+R(-8,8),dw*.2+R(-8,8),R(6,14),1,R(4,8))});last=now;
  // the fountain
- const fu=488-360,fw=848;for(let n=0;n<(phone?4:9);n++){const a=R(0,6.28),q=R(8,20);emit(fu,fw,R(40,44),Math.cos(a)*q,Math.sin(a)*q,R(30,48),R(.8,1.15),R(.35,.8))}}
+ const fu=488-424,fw=912;for(let n=0;n<(phone?4:9);n++){const a=R(0,6.28),q=R(8,20);emit(fu,fw,R(40,44),Math.cos(a)*q,Math.sin(a)*q,R(30,48),R(.8,1.15),R(.35,.8))}}
 function fly(dt){let n=0;for(const p of pool){if(p.l<=0)continue;p.l-=dt;const mist=p.r>3;p.vz-=(mist?6:150)*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;if(p.z<0)p.l=0;if(p.l<=0)continue;const a=Math.min(1,p.l/p.t*2.5);drops.set([p.x,p.y,p.z,mist?a*.07:a*.85,p.vx,p.vy,p.vz,p.r],n++*8)}return n}
 
 // s is the state, a and b where the two pictures begin, steps how many frames went by

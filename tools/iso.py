@@ -5,7 +5,8 @@ from PIL import Image
 from scipy import ndimage
 D=os.path.dirname(os.path.abspath(__file__))+'/pixellab/iso/'
 # name, colors, rows from the bottom up to the point that stands on the map
-N=[('house_a',40,31),('house_b',40,31),('house_c',40,36),('tree',24,7),('palm',28,20),('bush',20,11),('bench',16,15),('bin',20,7),('bin_b',20,14),('hydrant',14,6),('pots',24,12),('pots_b',20,12),('table',22,15),('table_b',20,14),('picnic',22,21),('picnic_b',20,21),('bed',20,22),('bed_b',20,22),('mud',12,19),('slide',18,18),('fountain',26,17),('poop',10,3),('duck',12,2),('bed_tulip',20,17),('bed_lavender',20,17),('bed_rose',20,17),('bed_sun',20,17),('bed_wreck',20,17),('arch',26,24),('cart',28,17)]
+N=[('house_a',40,31),('house_b',40,31),('house_c',40,36),('tree',24,7),('palm',28,20),('bush',20,11),('bench',16,15),('bin',20,7),('bin_b',20,14),('hydrant',14,6),('pots',24,12),('pots_b',20,12),('table',22,15),('table_b',20,14),('picnic',22,21),('picnic_b',20,21),('bed',20,22),('bed_b',20,22),('mud',12,19),('slide',26,20),('fountain',26,17),('poop',10,3),('duck',12,2),('bed_tulip',20,17),('bed_lavender',20,17),('bed_rose',20,17),('bed_sun',20,17),('bed_wreck',20,17),('arch',26,24),('cart',28,17)]
+N+=[('swing',16,28),('sandbox',22,14),('seesaw',16,16)]
 # the house; the h_ keeps its names apart
 N+=[('h_sofa',20,26),('h_sofa_b',22,26),('h_books',24,16),('h_books_b',26,24),('h_bath',24,20),('h_fridge',20,14),('h_fridge_b',24,16),('h_counter',22,24),('h_chicken',14,5),('h_cake',20,5),('h_cake_b',20,5),('h_sausages',14,5),('h_tv',24,18),('h_tv_b',24,18),('h_vanity',24,14),('h_vanity_b',26,18),('h_foam',12,4),('h_coffee',22,14),('h_coffee_b',22,14),('h_chair',16,8),('h_chair_b',16,12),('h_broom',16,5),('h_broom_b',16,14),('h_lamp',16,5),('h_lamp_b',18,14),('h_plant',18,6),('h_plant_b',20,10),('h_paper',12,5),('h_basket',16,14),('h_door',22,18),('h_door_b',26,18),('h_shoe',12,5)]
 pal=[0]; data=[]; meta=[]

@@ -599,6 +599,8 @@ fn move_frame(st: [i32]) -> i32 {
         // happily ever after
         return moves.AT[(d * moves.MOVES + moves.KISS).to_u64()] + 1 + st[sim.TICK] / 9 % 6
     }
+    // on its back, all four in the air
+    if st[sim.SCENE] == game.TOWN && st[danger.OUCH_T] > 0 && moves.AT[(d * moves.MOVES + moves.ROLL).to_u64()] >= 0 { return moves.AT[(d * moves.MOVES + moves.ROLL).to_u64()] + 2 + st[sim.TICK] / 4 % 4 }
     if circling(st) && run < 0 { return -1 }
     let act: i32 = if circling(st) { 0 } else { st[sim.ACT] }
     let at = st[sim.ACT_T]
