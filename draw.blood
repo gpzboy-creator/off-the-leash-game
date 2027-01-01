@@ -22,11 +22,37 @@ pub fn rgb(c: u32) -> u32 {
     0xff00_0000 | ((c & 0xff) << 16) | (c & 0xff00) | ((c >> 16) & 0xff)
 }
 
+/// Behind the picture lies a second one, for the lights of the page. It says for each
+/// pixel what it is made of (bits 16 to 23), on which row it stands, and above bit 24
+/// what is painted over the ground. A picture without room for it goes without.
+pub const AREA: u64 = 360000
+
+pub fn made_of(mut px: [u32], stuff: i32, foot: i32) {
+    if px.len() > AREA * 2 { px[AREA * 2] = (stuff.to_u32() << 16) | (sim.clamp(foot + 1024, 0, 65535)).to_u32() }
+}
+
+/// What the next pixels are made of, to put back later.
+pub fn made(px: [u32]) -> u32 { if px.len() > AREA * 2 { px[AREA * 2] } else { 0 } }
+
+pub fn made_again(mut px: [u32], was: u32) {
+    if px.len() > AREA * 2 { px[AREA * 2] = was }
+}
+
+/// One pixel of the second picture, as made_of says.
+@inline
+pub fn mark(mut px: [u32], i: u64) {
+    if px.len() > AREA * 2 { px[AREA + i] = px[AREA * 2] }
+}
+
 @inline
 pub fn put(mut px: [u32], p: Pic, x0: i32, y0: i32, c: u32) {
     let x: i32 = if p.mirror { p.axis - x0 } else { x0 }
     let y = y0 + p.dy
-    if x >= 0 && x < p.w && y >= 0 && y < p.h && (!p.sheer || (x + y) % 2 == 0) { px[(y * p.w + x).to_u64()] = c }
+    if x >= 0 && x < p.w && y >= 0 && y < p.h && (!p.sheer || (x + y) % 2 == 0) {
+        let i = (y * p.w + x).to_u64()
+        px[i] = c
+        mark(mut px, i)
+    }
 }
 
 pub fn rect(mut px: [u32], p: Pic, left: i32, top: i32, w: i32, h: i32, c: u32) {
@@ -40,7 +66,11 @@ pub fn rect(mut px: [u32], p: Pic, left: i32, top: i32, w: i32, h: i32, c: u32) 
     while yy < y1 {
         let xx: i32 = x0
         while xx < x1 {
-            if !p.sheer || (xx + yy) % 2 == 0 { px[(yy * p.w + xx).to_u64()] = c }
+            if !p.sheer || (xx + yy) % 2 == 0 {
+                let i = (yy * p.w + xx).to_u64()
+                px[i] = c
+                mark(mut px, i)
+            }
             xx += 1
         }
         yy += 1
@@ -62,6 +92,7 @@ pub fn oval(mut px: [u32], p: Pic, cx: i32, cy: i32, rx: i32, ry: i32, c: u32) {
 
 /// A soft shadow: darkens whatever is there.
 pub fn shade(mut px: [u32], p: Pic, cx: i32, cy: i32, rx: i32, ry: i32) {
+    if px.len() > AREA * 2 && px[AREA * 2 + 1] == 1 { return } // real shadows instead
     let mid: i32 = if p.mirror { p.axis - cx } else { cx }
     let limit = rx * rx * ry * ry + rx * ry * (rx + ry) / 2
     let y: i32 = 0 - ry
@@ -1217,11 +1248,16 @@ pub fn frame(st: [i32], mut px: [u32], w: i32) {
 
 /// Close the picture to a circle, the old arcade way.
 pub fn iris(mut px: [u32], p: Pic, cx: i32, cy: i32, r: i32) {
+    made_of(mut px, 31, 0)
     let y: i32 = 0
     while y < p.h {
         let x: i32 = 0
         while x < p.w {
-            if (x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r { px[(y * p.w + x).to_u64()] = INK }
+            if (x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r {
+                let i = (y * p.w + x).to_u64()
+                px[i] = INK
+                mark(mut px, i)
+            }
             x += 1
         }
         y += 1

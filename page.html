@@ -17,6 +17,7 @@ button:focus-visible{outline:4px solid #1d2f3a;outline-offset:3px}
 img,canvas{image-rendering:pixelated}
 #stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
 #c{display:block;flex:none}
+#light{position:absolute;inset:0;margin:auto}
 /* top: the owner, the goal, the pause */
 #hud{position:absolute;inset:var(--top) var(--side) auto;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}
 #badge,#pause{flex:none;width:60px;height:60px;border-radius:50%;box-shadow:0 3px 0 #1d2f3a66}
@@ -108,6 +109,7 @@ body.wait #intro>:not(#stuck),body.wait #sub,body:not(.wait) #stuck{display:none
 #facts li span{font-weight:500}
 #keys{display:none;flex-wrap:wrap;gap:8px 14px;font-size:14px;align-items:center}
 #sheet .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#sheet .row #again{grid-column:1/3}
 #sheet .row button{background:#e6dcc0;border-radius:16px;font-weight:700;padding:0 8px}
 #sheet .big{width:100%}
 @media(max-height:640px){#hud{--s:52px}h1{margin-bottom:6px}#card{padding-top:var(--top)}#dogs canvas{height:48px}.big{min-height:52px;font-size:32px}#intro{gap:10px}#sheet{gap:8px;padding:12px 16px}#sheet h2{font-size:34px}#facts li{padding:1px 0;font-size:14px}#report li{padding:1px 0;font-size:14px}#report b{font-size:22px}}
@@ -121,6 +123,7 @@ h1{font-size:64px}#card{gap:6px}#intro{max-width:620px;flex-flow:row wrap;justif
 @media(prefers-reduced-motion:reduce){#flash,#bubble,#moves{transition:none}#badge.near{animation:none}}
 </style></head><body class="menu wait">
 <main id="stage"><canvas id="c" height="224" width="260" role="img" aria-label="כלב משוטט בשכונה ועושה שטויות, והבעלים מחפשת אותו"></canvas>
+<canvas id="light" hidden aria-hidden="true"></canvas>
 <div id="bubble" aria-live="polite"></div>
 <div id="hud"><div id="badge" role="img" aria-label="הבעלים"><span><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB4AAAAeCAYAAAA7MK6iAAADg0lEQVR42uWWT2wUVRzHP/OWmthQZ23TWtSthgSK7EKyNBzVZLtZORVMjT1w8tIbRwwHTtLb2pjgrQcOJg0JoZAAJv7ZNlTizWbSsoTooSkdLYSC7rCVqmXe8zAzb2a63WW71JO/ZLOZ997M9/f7/n6/7+/B/82MF3pbFBQIQOL9ByZBfmf8N8CioM4cfkQbkh/vScaGTKasKgDztkvJ2dMQXLQKmjfvA3BuoYexIROA4WwHli3JpnaFjIhjaueA/dd+urcBuDrSs9ccBlIJAE5nVvGckztIdSSKvPmbn1VDgwZWLHeTN+9Tct4A+Y3ROrAuJuKFFFkLHCk5ewjS0TqwH+GZww9jy670Ap+zXQTKA0CCXCP/ajUEhRaA/UKSkaObKZ2z3djzjPN6jIGtIt7VGHRQ5cwHSAyyKYHYws8ANO7MCjNOb5jfLawxMAndKkHlbgYdSCWYs10kSjvmOfEgQn1tP4tG0Z7OrOrH4WxHpJwUxXJ3jHrLlkhU5MOqoYKJ+qr0BwlhMGVVuWqtAfBhdjcSxXi5h+uZNWacXu3I2JCJZUvNhMTwqloU1LaoDirWsiUDqQRTVhWBwXi5i4WRCvsG98LoKhLFcLaDq9aapr2Z2OoCRz9QLL+mSdagwJ2Tf5Ke7ELwe4vat8Wy8PM14/SSM1fImSsxUIBTN56SM1cpljtj+W3G6kQsdT9e2l8hfbSdve+/XXPq6+JBABZnl0hP9vhK1ZwmGc3oceDI+kRn7MjLoyHFd04+IT2ZjAwFl7z5sO54bDidPN2VKPdbwK3Z99bhwpUvSE++gierj1if6GR9opuS07PNdvLNm6uCd5NH+KBvo2bfW/+LT44fjLFx/fOlVnPs65bwnJ0d3cc//Z6Pty8vcugjr8C+H+/npZ8l8tMR6Bea5kMDfhrktNEScJDfABTQoIFF94L+f+disu4FoAmqN/SRKHWl88uUzi9z8bPF2OnF2aUISy962YvdImurOmylZNzhBhRvYx4PKuS0EdXcS/uf6O2Pf0mGEYpjavPcbf2WKacNxKACwVfqGQDpo97vQFYCG9w9N+uzI3fwQi8Kqlq5SUcyx9OuZdof97EwEgpHW2ae3VnvM/IZvHXivefmt6kbSLVyM1ZsF9TftGXmAXjzVMB+KHKekwX1PHDRGPQWAL9+aVCt3KL9cZ8GDEFrzb7xQ905HNi/ki6JsrIGAs8AAAAASUVORK5CYII=" alt=""></span></div>
 <div id="goal"><span id="what"></span><div id="need"></div></div>
@@ -135,13 +138,13 @@ h1{font-size:64px}#card{gap:6px}#intro{max-width:620px;flex-flow:row wrap;justif
 <div id="done" hidden><div role="dialog" aria-labelledby="donetitle"><h2 id="donetitle"></h2><p id="doneline"></p><ul id="starlist"></ul><button id="onward" class="big">ממשיכים</button></div></div>
 <div id="rest" hidden><div id="sheet" role="dialog" aria-label="הפסקה"><h2>רגע, מריחים</h2><canvas id="map" width="92" height="48" role="img" aria-label="מפת השטחים"></canvas><ul id="facts"></ul>
 <div id="keys"><span><kbd>חצים</kbd> או עכבר לחוץ: ללכת</span><span><kbd>רווח</kbd> הכפתור הצהוב</span><span><kbd>C</kbd> פיפי</span><span><kbd>B</kbd> נביחה</span><span><kbd>Esc</kbd> הפסקה</span></div>
-<div class="row"><button id="sound" aria-pressed="true"></button><button id="again">מהתחלה</button></div><button id="back" class="big">ממשיכים</button></div></div>
+<div class="row"><button id="sound" aria-pressed="true"></button><button id="lamp" aria-pressed="true"></button><button id="again">מהתחלה</button></div><button id="back" class="big">ממשיכים</button></div></div>
 </main>
-<script>
+@@LIGHT@@<script>
 {
 // The game is compiled from Blood: game.blood, town.blood, street.blood and scenery.blood (roaming), sim.blood and draw.blood (the chase), art.blood.
 const WASM="@@WASM@@";
-const N=4600,BAND=224,TALL=600,MAXW=600; // rows of the chase, and the most of the neighborhood
+const N=4600,BAND=224,TALL=600,MAXW=600,AREA=MAXW*TALL,LEN=AREA*2+8; // rows of the chase, and the most of the neighborhood
 const S={loop:4500,loopT:4501,hat:4504,knocks:4510,knockN:4511,knockK:4512,knockC:4513,x:640,y1:641,camx:655,camy:656,viewH:3146,map:3144,belly:1843,area:1892,mode:0,dist:2,y:3,vy:4,speed:5,flip:6,gap:10,combo:11,score:13,caught:21,gap2:36,tricks:22,act:23,dirt:26,ctx:27,bins:31,birds:32,people:33,smash:34,rolls:35,barks:38,scared:39,skin:40,scene:41,digs:43,steals:44,pees:45,loves:46,round:47,alert:653,hidden:657,view:659,tasks:660,scene_t:671,lead:672,leadMax:674,chaos:675,here:676,marks:682,impress:684,wet:670,leash:1840,tension:1841,lean:1842,poops:1845,peed:1846,picked:1847,bend:1848,fray:1851,carry:1852,toss:1853,binned:1854,coffee:1860,towed:1865,spot:1868,hearts:1882,mate:1884,crash:1885,wind:1887,chew:1869,fall:1870,floor:1871,chat:1876,nope:1879,bonus:1890,closed:1891,again:1897,bone:3140,buried:3141,stolen:3142,found:3143,pairs:3100,mode2:649};
 const TOWN=1,CHASE=0,FILM=960; // frames of the ending, as finale.LEN
 const ACT=['קפיצה','לאכול','להתפלש','להתנער','לנבוח','לחפור','לגנוב','לסמן','קקי','לקבור'],ACTI=['jump','bin','mud','shake','woof','paw','food','drop','poop','bone'];
@@ -170,7 +173,7 @@ const bytes=Uint8Array.from(atob(WASM),x=>x.charCodeAt(0));
 let hintKey=-1,hintFrom=0,wasCoffee=0,was={},wasCrash=0,wasPeel=0,caught=0,skin=DEFAULT_DOG,e,sp,pp,rp,prev=SMOOTH.map(()=>0),stick=[0,0],playing=false,over=false,won=false,held=false,pressed=false,actHeld=false,actPressed=false,peeHeld=false,peePressed=false,barkPressed=false,best=0,sound=true,ac,last=0,acc=0;
 try{best=+localStorage.getItem('leash-best')||0;sound=localStorage.getItem('leash-sound')!=='0';const k=localStorage.getItem('leash-dog');if(k!==null&&DOGS.some(d=>d[0]===+k))skin=+k}catch{}
 const st=()=>new Int32Array(e.memory.buffer,sp,N);
-function load(m){e=new WebAssembly.Instance(m).exports;e.__wasm_call_ctors?.();sp=e.blood_alloc(N*4,16)>>>0;pp=e.blood_alloc(MAXW*TALL*4,16)>>>0;rp=e.blood_alloc(N*4,16)>>>0;fresh();faces()}
+function load(m){e=new WebAssembly.Instance(m).exports;e.__wasm_call_ctors?.();sp=e.blood_alloc(N*4,16)>>>0;pp=e.blood_alloc(LEN*4,16)>>>0;rp=e.blood_alloc(N*4,16)>>>0;fresh();faces()}
 function fresh(){st()[S.viewH]=c.height;e.leash_init(sp,N,(Math.random()*2**31)>>>0,c.width);st()[S.skin]=skin;prev=SMOOTH.map(i=>st()[i])}
 // Each button shows its dog, painted by the game itself.
 function faces(){const w=260;DOGS.forEach(([i])=>{e.leash_init(rp,N,3,w);const r=new Int32Array(e.memory.buffer,rp,N);r[S.scene]=CHASE;r[S.scene_t]=99;r[S.skin]=i;r[S.gap2]=25600;r[18]=20000;e.leash_draw(rp,N,pp,w*TALL,w);
@@ -259,6 +262,12 @@ function finish(){const a=STAGES[stageNo];if(!a)return;const s=st().slice(),star
   stageTimer=setTimeout(()=>{if(!playing)return;rest(false);paused=true;up();$('donetitle').textContent=a.done;$('doneline').textContent=`שלב ${stageNo}, ${a.name}: ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')} דקות`;
     $('starlist').innerHTML=stars.map(([t,ok])=>`<li class="${ok?'':'no'}"><img alt="${ok?'כוכב':'בלי כוכב'}" src="${ICON.star}"><span>${t}</span></li>`).join('');$('done').hidden=false;$('onward').focus({preventScroll:true});stars.forEach(([,ok],i)=>ok&&tone(660+i*220,880+i*220,.2,'triangle',.1,.15+i*.2))},1900)}
 function onward(){$('done').hidden=true;paused=false;flash('פארק חופשי!',true,1500)}
+// The evening light, with a switch for phones that find it heavy.
+let lamp=true,late=0,shown=0,repaint=false;try{lamp=localStorage.getItem('leash-light')!=='off'}catch{}
+const lampText=()=>{$('lamp').hidden=!light.ok;$('lamp').textContent=lamp?'תאורה: פועלת':'תאורה: כבויה';$('lamp').setAttribute('aria-pressed',lamp)};
+$('lamp').onclick=()=>{lamp=!lamp;try{localStorage.setItem('leash-light',lamp?'on':'off')}catch{}lampText();repaint=true};lampText();
+// Smooth before pretty: fewer pixels while frames come late.
+function smooth(dt){shown++;late+=((dt>.024?1:dt<.018?-.25:0)-late)*.03;if(shown<90||shown%45)return;if(late>.35&&light.quality>.4)light.quality=Math.max(.4,light.quality*.82),late=0;else if(late<-.2&&light.quality<1)light.quality=Math.min(1,light.quality*1.08),late=0}
 // The pause shows what the dog's nose knows: the map and how far things are.
 function rest(on){if(on&&(!playing||scene===3||!$('done').hidden))return;paused=on;$('rest').hidden=!on;up();if(!on)return;const s=st(),w=260,r=new Int32Array(e.memory.buffer,rp,N),town=inTown();$('map').hidden=!town;
   if(town){r.set(s);r[S.map]=1;r[1]=36;e.leash_draw(rp,N,pp,w*TALL,w);const im=new ImageData(new Uint8ClampedArray(e.memory.buffer,pp,w*60*4).slice(),w,60);$('map').getContext('2d').putImageData(im,0,-2)}
@@ -310,7 +319,7 @@ function hud(r){const s=st(),town=scene===TOWN||scene===2,walk=town&&s[S.leash]>
 function tick(t){requestAnimationFrame(tick);let dt=Math.min(t-last,80);last=t;
   // Screens report slightly uneven times; at 60 Hz take exactly one step a frame.
   if(Math.abs(dt-1000/60)<4){dt=1000/60;if(acc>=1000/60||acc<1)acc=.5}
-  if(paused){acc=0;return}for(const[id,t]of touch)if(t.mouse)drag({pointerId:id,clientX:t.x,clientY:t.y});
+  if(paused){acc=0;if(!repaint)return;repaint=false;dt=0}for(const[id,t]of touch)if(t.mouse)drag({pointerId:id,clientX:t.x,clientY:t.y});
   acc+=dt;let n=0;
   try{while(acc>=1000/60&&n++<5){acc-=1000/60;
     const push=stick[0]||stick[1]?(stick[0]+128)<<8|(stick[1]+128)<<16:0;
@@ -325,7 +334,9 @@ function tick(t){requestAnimationFrame(tick);let dt=Math.min(t-last,80);last=t;
   // Draw between the last two steps, so 90 and 120 Hz screens move evenly too.
   const w=c.width,h=c.height,k=Math.min(acc*60/1000,1),r=new Int32Array(e.memory.buffer,rp,N);r.set(st());
   SMOOTH.forEach((i,j)=>{const d=r[i]-prev[j];r[i]=prev[j]+d*k|0});
-  e.leash_draw(rp,N,pp,w*TALL,w);const all=r[S.scene]===TOWN||r[S.scene]===2,rows=all?h:BAND,y=all?0:Math.round((h-BAND)*(h>400?.62:.5));
+  const lit=lamp&&light.ok&&(r[S.scene]===TOWN||r[S.scene]===2);if(lit)new Uint32Array(e.memory.buffer,pp,LEN)[AREA*2+1]=1;e.leash_draw(rp,N,pp,lit?LEN:w*TALL,w);if($('light').hidden===lit)$('light').hidden=!lit;
+  if(lit){const q=$('light').style;if(q.width!==c.style.width||q.height!==c.style.height){q.width=c.style.width;q.height=c.style.height}light.draw(r,e.memory.buffer,pp,pp+AREA*4,w,h,c.clientWidth,c.clientHeight,Math.min(dt/1000,.1),n);smooth(dt/1000);hud(r);return}
+  const all=r[S.scene]===TOWN||r[S.scene]===2,rows=all?h:BAND,y=all?0:Math.round((h-BAND)*(h>400?.62:.5));
   g.putImageData(new ImageData(new Uint8ClampedArray(e.memory.buffer,pp,w*rows*4).slice(),w,rows),0,y);
   if(!all&&h>BAND){if(y)g.drawImage(c,0,y,w,1,0,0,w,y);g.drawImage(c,0,y+BAND-1,w,1,0,y+BAND,w,h-y-BAND);
     // the sky of the ending grows darker upward

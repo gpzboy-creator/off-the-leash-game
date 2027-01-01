@@ -1,0 +1,199 @@
+<!-- The light of the neighborhood: shaders and the code that runs them. build.sh puts this into the page. -->
+<script id="common" type="x-shader">#version 300 es
+precision highp float;precision highp int;
+uniform sampler2D A,T,S,Sky,Wave;   // picture, materials, shadows, sky, water height
+uniform vec2 size,cam;uniform float time,scale;uniform float f[13];
+const vec3 L=normalize(vec3(-.58,-.50,.52));  // to the sun: right, toward us, up
+const vec3 V=vec3(0.,.866,.5);
+const vec3 SUN=vec3(1.,.63,.34)*3.6;
+float h1(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
+vec2 h2(vec2 p){return vec2(h1(p),h1(p+71.7));}
+float vn(vec2 p){vec2 i=floor(p),u=p-i;u=u*u*(3.-2.*u);return mix(mix(h1(i),h1(i+vec2(1,0)),u.x),mix(h1(i+vec2(0,1)),h1(i+1.),u.x),u.y);}
+float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=mat2(1.6,1.2,-1.2,1.6)*p;a*=.5;}return s;}
+vec3 cell(vec2 p){vec2 i=floor(p);vec3 r=vec3(9.);for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 c=i+vec2(x,y),d=c+h2(c)-p;float l=dot(d,d);if(l<r.x)r=vec3(l,h1(c+5.),r.x);else r.z=min(r.z,l);}return vec3(sqrt(r.x),r.y,sqrt(r.z));}
+// what a pixel is: x material, y the row where it stands, z how high it is above that
+vec3 what(ivec2 g){g=clamp(g,ivec2(0),ivec2(size)-1);vec4 t=texelFetch(T,g,0)*255.;float m=floor(t.b+.5),b=floor(t.r+.5)+floor(t.g+.5)*256.-1024.;return vec3(m,b,(m<10.||m==28.||m==31.)?0.:max(b-float(g.y),0.));}
+bool stands(float m){return m>=20.&&m!=28.&&m!=31.;}
+vec2 dirUV(vec3 d){return vec2(atan(d.x,-d.y)/6.28318+.5,acos(clamp(d.z,-1.,1.))/3.14159);}
+</script>
+
+<script id="skyfs" type="x-shader">in vec2 uv;out vec4 o;
+// Evening: a low sun, a haze at the horizon, and two layers of cloud lit from the side.
+void main(){float a=(uv.x-.5)*6.28318,e=uv.y*3.14159;vec3 d=vec3(sin(a)*sin(e),-cos(a)*sin(e),cos(e));
+ float up=max(d.z,0.),s=max(dot(d,L),0.);
+ vec3 c=mix(vec3(1.25,.62,.34),vec3(.16,.27,.52),pow(up,.42));c+=vec3(1.5,.7,.25)*pow(s,6.)*.7+vec3(3.,1.7,.8)*pow(s,60.)+vec3(60.,36.,18.)*smoothstep(.9985,.9993,s);
+ for(int i=0;i<2;i++){float k=float(i);vec2 q=d.xy/(up+.12)*(i==0?1.1:2.3)+k*17.;float n=fbm(q),m=fbm(q+L.xy*.35),w=smoothstep(.47-.03*k,.75,n)*smoothstep(.02,.2,up);
+  vec3 lit=mix(vec3(.30,.24,.36),vec3(1.9,1.05,.62),clamp(.5+(n-m)*3.5+s*.4,0.,1.));c=mix(c,lit,w*(i==0?.9:.55));}
+ if(d.z<0.)c=mix(c,vec3(.10,.12,.06),smoothstep(0.,-.1,d.z));o=vec4(c,1.);}
+</script>
+
+<script id="shadowfs" type="x-shader">in vec2 uv;out vec4 o;
+// From every point walk toward the sun, over the ground and up. Something that stands
+// at the place we pass, and is that high, throws its shadow here.
+vec2 walk(vec3 p,vec3 own,float first){for(int i=0;i<62;i++){float s=first+float(i)*2.7;vec3 q=p+L*s;ivec2 g=ivec2(floor(vec2(q.x,q.y*.5-q.z)));if(g.x<0||g.y<0||g.x>=int(size.x))break;if(g.y>=int(size.y))continue;
+  vec3 w=what(g);if(!stands(w.x)||(w.x==own.x&&w.y==own.y))continue;float deep=w.x==21.?15.:w.x==26.?30.:w.x==22.||w.x==23.?10.:6.;if(abs(w.y*2.-q.y)<deep)return vec2(1.,s);}return vec2(0.,60.);}
+void main(){ivec2 g=ivec2(gl_FragCoord.xy);vec3 w=what(g);vec2 a=walk(vec3(float(g.x)+.5,float(g.y)*2.+1.,0.),vec3(-1.),2.);
+ float b=a.x;if(w.z>0.)b=walk(vec3(float(g.x)+.5,w.y*2.,w.z),w,8.).x;o=vec4(a.x,b,a.y/200.,1.);}
+</script>
+
+<script id="wavefs" type="x-shader">in vec2 uv;out vec4 o;uniform vec4 who[8];uniform vec2 res;
+// The pond's surface as a real wave equation; swimmers push it.
+void main(){vec2 e=1./res,h=texture(Wave,uv).xy;float n=texture(Wave,uv+vec2(e.x,0)).x+texture(Wave,uv-vec2(e.x,0)).x+texture(Wave,uv+vec2(0,e.y)).x+texture(Wave,uv-vec2(0,e.y)).x;
+ float v=(n*.5-h.y)*.986;vec2 p=(uv-.5)*vec2(180.,136.);for(int i=0;i<8;i++){vec2 d=p-who[i].xy;v-=who[i].z*exp(-dot(d,d)/who[i].w);}
+ float r=dot(p/vec2(84.,62.),p/vec2(84.,62.));if(r>1.)v*=.82;o=vec4(v,h.x,0.,1.);}
+</script>
+
+<script id="mainfs" type="x-shader">in vec2 uv;layout(location=0)out vec4 o;
+float ign(vec2 p){return fract(52.98*fract(dot(p,vec2(.0671,.00584))));}
+vec3 lin(vec3 c){return pow(c,vec3(2.2));}
+// Materials of the ground from noise: color, height and roughness. W is a spot on the map.
+void ground(float m,vec2 W,vec3 old,out vec3 c,out float h,out float r){
+ if(m==1.){float big=fbm(W*.03),n=fbm(W*vec2(.5,.5)),bl=vn(vec2(W.x-W.y,(W.x+W.y)*.32)*1.25+n*2.);h=bl*.9+n*.6;c=mix(vec3(.12,.27,.055),vec3(.30,.50,.10),bl*.65+n*.5);c=mix(c,vec3(.36,.42,.11),smoothstep(.5,.75,big)*.55);c=mix(c,vec3(.10,.24,.09),smoothstep(.48,.3,big)*.5);
+  vec3 k=cell(W*.11);if(k.x<.13&&k.y>.62){c=k.y>.85?vec3(.95,.75,.2):k.y>.74?vec3(.95,.92,.85):vec3(.9,.4,.55);h+=.6;}r=.85;}
+ else if(m==2.){float n=fbm(W*.16),g=vn(W*2.2);vec3 k=cell(W*.22);h=n*.9+g*.25;c=mix(vec3(.48,.33,.18),vec3(.72,.55,.33),n*1.1)*(.86+.24*g);if(k.x<.24&&k.y>.55){h+=(.24-k.x)*6.;c=mix(vec3(.5,.45,.4),vec3(.78,.72,.63),k.y);}r=.9;}
+ else if(m==3.){vec2 q=W/8.,i=floor(q),u=fract(q);q.x+=mod(i.y,2.)*.5;i=floor(q);u=fract(q);float e=min(min(u.x,1.-u.x),min(u.y,1.-u.y)),n=fbm(W*.7+h1(i)*9.);h=smoothstep(0.,.1,e)*1.6+n*.35;c=mix(vec3(.42,.38,.32),vec3(.74,.67,.55),.35+h1(i)*.4+n*.3);c=mix(vec3(.16,.2,.09),c,smoothstep(.02,.09,e));r=.38+.35*n;}
+ else if(m==5.){float n=vn(W*3.),b=fbm(W*.05);h=n*.5+fbm(W*.8)*.5;c=vec3(.10,.105,.12)*(.75+.5*n)+b*.03;r=.42+.4*b;}
+ else if(m==7.){vec2 q=W/16.,i=floor(q),u=fract(q);float e=min(min(u.x,1.-u.x),min(u.y,1.-u.y)),n=fbm(W*vec2(.9,.25));h=smoothstep(0.,.06,e)*1.3+n*.2;c=mod(i.x+i.y,2.)<.5?mix(vec3(.46,.13,.07),vec3(.62,.22,.12),n):mix(vec3(.72,.65,.5),vec3(.9,.84,.7),n);c*=.35+.65*smoothstep(0.,.05,e);r=.16+.2*n;}
+ else if(m==8.){float n=fbm(W*.4),w=sin(W.x*.55+W.y*.2+fbm(W*.08)*9.);h=w*.35+n*.8;c=mix(vec3(.62,.46,.25),vec3(.86,.70,.43),n*.8+w*.12+.1);r=.95;}
+ else if(m==9.){vec3 k=cell(vec2(W.x-W.y,W.x+W.y)*.16);h=(1.-k.x)*2.2;c=mix(vec3(.03,.10,.03),vec3(.16,.33,.07),(1.-k.x)*(.5+.6*k.y));r=.6;}
+ else{h=fbm(W*.9)*.6;c=lin(old)*(.8+.4*h);r=.5;}}
+bool same(vec3 a,ivec2 g){vec3 b=what(g);return a.x==b.x&&a.y==b.y;}
+void main(){
+ vec2 g=vec2(uv.x,1.-uv.y)*size;ivec2 gi=ivec2(g);vec3 w=what(gi);float m=w.x,foot=w.y,hi=w.z;vec3 old=texelFetch(A,gi,0).rgb;
+ bool up=stands(m);
+ vec2 iso=g+cam-vec2(760.,150.),W=vec2(iso.y+iso.x*.5,iso.y-iso.x*.5);
+ if(m==31.){o=vec4(lin(old),0.);return;}
+ vec3 c=lin(old),N=vec3(0,0,1);vec3 glow=vec3(0.);float rough=.7,thin=0.,leafy=0.,crest=0.;
+ if(up){
+  // things keep their drawing; noise only adds what they are made of
+  float gr=c.g-max(c.r,c.b),wood=c.r-c.b;vec2 P=floor(g*3.)/3.+cam;
+  leafy=(m==21.||m==22.||m==23.)&&gr>.02?1.:0.;float lum=dot(c,vec3(.3,.6,.1));
+  float bump=0.;
+  if(leafy>.5){vec3 k=cell(P*.42);vec3 d=mix(vec3(.5,.62,.4),vec3(1.5,1.38,.9),(1.-k.x)*.7+k.y*.35);c=mix(c,c*d,f[1]);bump=(1.-k.x);rough=.55;}
+  else if(m==21.){float b=fbm(P*vec2(.8,.12));c=mix(c,c*(.55+b),f[1]);bump=b*1.4;rough=.95;}
+  else if(m==26.){float sat=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));if(sat>.16){float row=floor(P.y/4.),q=fract(P.x/6.+mod(row,2.)*.5),t=fract(P.y/4.);float s=1.-abs(q-.5)*1.2;c=mix(c,c*(.55+.6*s*(1.-t*.5)+.2*h1(vec2(floor(P.x/6.+mod(row,2.)*.5),row))),f[1]);bump=s;rough=.6;}else{float n=fbm(P*.35);c=mix(c,c*(.78+.42*n),f[1]);bump=n;rough=.92;}}
+  else if(m==20.&&wood>.05){float b=fbm(P*vec2(.15,1.4));c=mix(c,c*(.7+.6*b),f[1]);bump=b;rough=.3;}
+  else if(m==24.){float n=fbm(P*.5);c=mix(c,c*(.85+.3*n),f[1]);rough=.18+.2*n;}
+  else if(m==27.){float n=fbm(P*.6);c=mix(c,c*(.72+.55*n),f[1]);bump=n;rough=.35;}
+  else if(m==25.)rough=.6;
+  // round shapes from the outline, small ones from the drawing itself
+  vec2 e=vec2(0.);float open=0.;for(int i=0;i<16;i++){float a=float(i)*.3927,r=i%2==0?2.5:6.5;vec2 d=vec2(cos(a),sin(a));if(!same(w,ivec2(g+d*r))){e+=d/(i%2==0?1.:1.6);open+=1.;}}
+  thin=open/16.;float lx=dot(texelFetch(A,clamp(gi+ivec2(2,0),ivec2(0),ivec2(size)-1),0).rgb-texelFetch(A,max(gi-ivec2(2,0),ivec2(0)),0).rgb,vec3(.33)),ly=dot(texelFetch(A,clamp(gi+ivec2(0,2),ivec2(0),ivec2(size)-1),0).rgb-texelFetch(A,max(gi-ivec2(0,2),ivec2(0)),0).rgb,vec3(.33));
+  float k=m==26.?.35:1.;vec2 s=e*.30*k-vec2(lx,ly)*1.1*k;vec3 n=normalize(vec3(s.x,.75,-s.y+.45));n=normalize(n+vec3((bump-.5)*.5,0.,(bump-.5)*.4));N=mix(vec3(0.,.70,.71),n,f[2]);N=normalize(N);
+ }else if(m!=4.){
+  vec3 pc;float h,r;ground(m,W,old,pc,h,r);
+  if(m==28.){float n=fbm(W*.5);pc=c*(.75+.5*n);h=n*1.5;r=.14+.2*n;}
+  c=mix(c,pc,f[1]);rough=r;
+  if(f[2]>0.){vec3 x;float a,b,q;float d=.35;ground(m,W+vec2(d,-d),old,x,a,q);ground(m,W+vec2(d,d),old,x,b,q);if(m==28.){a=fbm((W+vec2(d,-d))*.5)*1.5;b=fbm((W+vec2(d,d))*.5)*1.5;}N=normalize(vec3(-(vec2(a,b)-h)/d*.33*f[2],1.));}
+  // damp around the pond
+  vec2 pd=(W-vec2(770.,470.))/vec2(84.,62.);float wet=smoothstep(1.32,1.02,dot(pd,pd));if(m==6.&&dot(pd,pd)<1.2)c=mix(c,vec3(.34,.25,.15)*(.7+.6*fbm(W*.5)),f[1]);if(m==2.||m==6.){c*=mix(1.,.55,wet*f[3]);rough=mix(rough,.12,wet);}
+ }
+ // whose ground it is, and what the owner sees
+ if(!up){int ov=int(texelFetch(T,gi,0).a*255.+.5),who=ov&3;if(who>0){vec3 k=who==1?vec3(1.,.64,.014):who==2?vec3(.042,.24,.87):vec3(.43,.07,.87);c=(ov&4)>0?((gi.x+gi.y)%2==0?k:c):mix(c,k,.3);}if((ov&8)>0)glow=(ov&16)>0?vec3(1.,.11,.045):vec3(1.,.87,.2);}
+ // shadows: narrow near what throws them, wide far away
+ vec4 sh=texture(S,vec2(g.x/size.x,g.y/size.y));float lit=1.;
+ {float rad=.7+sh.b*200.*.035,s=0.,ang=ign(gl_FragCoord.xy)*6.28;for(int i=0;i<12;i++){float a=ang+float(i)*2.4,r=sqrt((float(i)+.5)/12.)*rad;vec4 q=texture(S,(g+vec2(cos(a),sin(a)*(up?1.:.6))*r)/size);s+=up?q.g:q.r;}lit=1.-s/12.;lit=mix(1.,lit,f[6]);}
+ // clouds pass over the park
+ float cl=smoothstep(.42,.66,fbm(W*.0045+time*.012));lit*=mix(1.,.72+.28*cl,f[5]);
+ // places the sky does not reach
+ float ao=1.;if(up){ao=mix(.5,1.,smoothstep(-1.,11.,hi));if(m==21.||m==22.){float cv=0.;for(int i=1;i<6;i++)cv+=same(w,gi-ivec2(0,i*6))?1.:0.;ao*=1.-cv*.11;}}
+ else{float s=0.;for(int i=0;i<20;i++){float a=float(i)*2.4,r=1.+float(i)*.95;vec2 q=g+vec2(cos(a),sin(a)*.5)*r;vec3 t=what(ivec2(q));if(stands(t.x)&&abs(t.y-q.y)<3.+r*.25)s+=1.-r/22.;}ao=1.-min(s*.17,.62);
+  float crown=0.;for(int i=1;i<7;i++){vec3 t=what(gi-ivec2(0,i*9));if(t.x==21.&&abs(t.y-g.y)<16.)crown+=1.;}ao*=1.-crown*.07;}
+ ao=mix(1.,ao,f[4]);
+ vec3 H=normalize(L+V),amb=mix(vec3(.62),textureLod(Sky,dirUV(normalize(N+vec3(0,0,.4))),6.).rgb*1.05+vec3(.09,.12,.20),f[5]);
+ vec3 sun=mix(vec3(.55),SUN,f[5]),col;
+ if(m==4.){
+  // water: three sizes of ripple and the waves of whoever swims
+  vec2 q=vec2(iso.x,iso.y*2.),pu=(W-vec2(770.,470.))/vec2(180.,136.)+.5;float hs=0.;vec2 gw=vec2(0.);
+  {vec2 e=vec2(1./180.,1./136.)*1.2;hs=texture(Wave,pu).x;float ax=texture(Wave,pu+vec2(e.x,0)).x-hs,ay=texture(Wave,pu+vec2(0,e.y)).x-hs;gw=vec2(ax-ay,ax+ay)*.5;}
+  vec2 rp=vec2(0.);float amp=1.;for(int i=0;i<3;i++){float k=i==0?.07:i==1?.21:.6;vec2 z=q*k+vec2(time*(.5+.25*float(i)),-time*.35)*(i==1?-1.:1.);float e=.15,a=vn(z);rp+=vec2(vn(z+vec2(e,0))-a,vn(z+vec2(0,e))-a)/e*amp*.13;amp*=.75;}
+  N=normalize(vec3(-(rp+gw*1.5)*f[2],1.));
+  float d=length((W-vec2(770.,470.))/vec2(84.,62.));vec3 deep=mix(vec3(.07,.34,.33),vec3(.012,.115,.15),smoothstep(1.,.45,d));
+  c=mix(c,deep*(.8+.4*fbm(W*.08)),max(f[1],f[3]));
+  vec3 R=reflect(-V,N);R.z=abs(R.z);float nv=max(dot(N,V),0.),F=.06+.94*pow(1.-nv,3.2);
+  vec3 env=mix(vec3(.45,.68,.80),textureLod(Sky,dirUV(R),1.5).rgb*vec3(.72,.86,1.),f[5]);
+  if(f[7]>0.){float hitk=0.;vec3 rc=vec3(0.);for(int i=1;i<112;i++){float k=float(i);ivec2 p=ivec2(vec2(g.x+N.x*k*.55,g.y-k+N.y*k*.25));if(p.y<0||p.x<0||p.x>=int(size.x))break;vec3 t=what(p);if(stands(t.x)&&abs(2.*t.y-float(p.y)-g.y)<1.6&&t.y<=g.y+1.5){rc=lin(texelFetch(A,p,0).rgb)*(amb*.75+sun*.16);hitk=1.;break;}}
+   env=mix(env,rc,hitk*f[7]);F=mix(F,max(F,.20+.36*hitk),f[7]);}
+  col=c*(amb*ao*.9+sun*lit*max(dot(N,L),0.)*.35);col=mix(col,env,F*max(f[3],max(f[7],f[5]*.6)));
+  float a2=.012,nh=max(dot(N,H),0.),D=a2/(3.14*pow(nh*nh*(a2-1.)+1.,2.));col+=sun*lit*min(D,40.)*.05*f[3]*(.2+F);
+  crest=smoothstep(.12,.7,hs);col+=vec3(.10,.55,.42)*sun*crest*.22*lit*f[8];
+  float foam=smoothstep(.55,1.05,abs(hs)*.8+fbm(q*.45+vec2(time*.6,0.))*.75)*smoothstep(.12,.4,abs(hs))*.55+smoothstep(.955,.995,d+(.5-fbm(W*.25+time*.25))*.05)*.5;col=mix(col,vec3(.75,.8,.78)*(amb*.8+sun*lit*.4),clamp(foam,0.,.8)*max(f[1],f[2]));
+  if(f[1]+f[2]+f[3]+f[5]+f[7]==0.)col=lin(old)*(amb*ao+sun*lit*.70);
+  o=vec4(col,1.);
+ }else{
+  float nl=max(dot(N,L),0.);float flatl=mix(.70,nl*1.15,max(f[2],0.));
+  col=c*(amb*ao+sun*lit*flatl);
+  // Cook-Torrance highlight and the sky in what is smooth
+  float a=rough*rough,a2=a*a,nh=max(dot(N,H),0.),nv=max(dot(N,V),.05),D=a2/(3.14*pow(nh*nh*(a2-1.)+1.,2.)),kk=a*.5,G=nl/(nl*(1.-kk)+kk+.001)*nv/(nv*(1.-kk)+kk),Fr=.04+.96*pow(1.-max(dot(V,H),0.),5.);
+  col+=sun*lit*min(D*G*Fr/(4.*nv+.01),6.)*f[3]*1.4;
+  vec3 R=reflect(-V,N);R.z=abs(R.z);float sm=1.-rough;col+=textureLod(Sky,dirUV(R),rough*7.).rgb*(.04+.5*pow(1.-nv,4.))*sm*sm*1.3*ao*f[3]*f[5];
+  // sunlight through leaves
+  if(leafy>.5)col+=c*vec3(1.5,1.35,.45)*sun*(.22+.75*thin)*mix(.35,1.,lit)*.62*f[8];
+  if(m==25.)col+=c*sun*thin*lit*.35*f[8];
+  o=vec4(col,m==25.?0.:1.);
+ }
+ if(glow.r>0.)o.rgb=mix(o.rgb,glow*1.1,.85);
+}
+</script>
+
+<script id="dropvs" type="x-shader">layout(location=0)in vec2 q;layout(location=1)in vec4 a;layout(location=2)in vec4 b;out vec2 k;out float al,vv;out vec2 gp;
+void main(){vec2 p=vec2(a.x,a.y*.5-a.z)-cam+vec2(760.,150.),e=vec2(b.x,b.y*.5-b.z)*.045;float l=length(e);vec2 d=l>.01?e/l:vec2(0,1),n=vec2(-d.y,d.x);float r=b.w;vec2 z=p+n*q.x*r+d*q.y*(r+l);gp=z;k=q;al=a.w;vv=a.y-cam.y*2.+300.;gl_Position=vec4(z.x/size.x*2.-1.,1.-z.y/size.y*2.,0,1);}
+</script>
+<script id="dropfs" type="x-shader">in vec2 k;in float al,vv;in vec2 gp;out vec4 o;
+void main(){vec3 w=what(ivec2(gp));if(stands(w.x)&&w.x!=27.&&w.y*2.>vv+5.)discard;float d=1.-dot(k,k);if(d<0.)discard;float s=1.-texture(S,gp/size).r;vec3 c=vec3(.62,.72,.80)*.7+SUN*(.12+.5*s);o=vec4(c*al*d*f[9],al*d*.55*f[9]);}
+</script>
+
+<script id="lastfs" type="x-shader">in vec2 uv;out vec4 o;uniform sampler2D X;
+void main(){vec3 x=texture(X,uv).rgb;o=vec4(pow(x/(1.+x*.45),vec3(1./2.2)),1.);}
+</script>
+<script>
+// Evening light over the neighborhood. The game paints two pictures: what you see, and
+// what each pixel is made of. From both this layer works out materials, shadows, the
+// pond and the spray. Without WebGL2, or switched off, the game shows its own picture.
+const light=(()=>{
+const phone=matchMedia('(pointer:coarse)').matches;
+const cv=document.getElementById('light'),gl=cv.getContext('webgl2',{antialias:false,alpha:false,powerPreference:'high-performance'});
+if(!gl||!(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float')))return{ok:false};
+const src=i=>document.getElementById(i).textContent,me={ok:true,quality:1};
+// how much of each effect: 1 materials (gentle), 2 relief, 3 shine, 4 dark corners,
+// 5 evening sky, 6 shadows, 7 reflection, 8 light through leaves, 9 drops
+const f=new Float32Array([0,.6,1,1,1,1,1,1,1,1,0,0,0]);
+const VS=`#version 300 es
+in vec2 q;out vec2 uv;void main(){uv=q*.5+.5;gl_Position=vec4(q,0,1);}`;
+const sh=(t,s)=>{const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);return x};
+const prog=(fs,vs)=>{const p=gl.createProgram(),a=sh(gl.VERTEX_SHADER,vs?src('common')+src(vs):VS),b=sh(gl.FRAGMENT_SHADER,src('common')+src(fs));gl.attachShader(p,a);gl.attachShader(p,b);gl.bindAttribLocation(p,0,'q');gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))console.error(fs,gl.getShaderInfoLog(a),gl.getShaderInfoLog(b),gl.getProgramInfoLog(p));const n={};return{p,u:k=>n[k]??=gl.getUniformLocation(p,k)}};
+const P=Object.fromEntries(['sky','shadow','wave','main','last'].map(n=>[n,prog(n+'fs')]));P.drop=prog('dropfs','dropvs');
+const tex=(w,h,i,fo,ty,li,mip)=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,i,w,h,0,fo,ty,null);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,mip?gl.LINEAR_MIPMAP_LINEAR:li?gl.LINEAR:gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,li?gl.LINEAR:gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,mip?gl.REPEAT:gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t};
+const target=(w,h,mip,byte)=>{const t=byte?tex(w,h,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,1):tex(w,h,gl.RGBA16F,gl.RGBA,gl.HALF_FLOAT,1,mip),b=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,b);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);return{t,b,w,h}};
+const quad=gl.createVertexArray(),qb=gl.createBuffer();gl.bindVertexArray(quad);gl.bindBuffer(gl.ARRAY_BUFFER,qb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+const MAX=phone?900:2200,dropVA=gl.createVertexArray(),db=gl.createBuffer(),drops=new Float32Array(MAX*8);gl.bindVertexArray(dropVA);gl.bindBuffer(gl.ARRAY_BUFFER,qb);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ARRAY_BUFFER,db);gl.bufferData(gl.ARRAY_BUFFER,drops,gl.DYNAMIC_DRAW);for(const i of[1,2]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,(i-1)*16);gl.vertexAttribDivisor(i,1)}
+let A,T,S,main,W=0,H=0,cw=0,ch=0;
+const sky=target(phone?512:1024,phone?256:512,true),wave=[target(256,192),target(256,192)],U={time:0,cam:[0,0]};
+function draw(p,to,bind={},set){gl.useProgram(p.p);gl.bindFramebuffer(gl.FRAMEBUFFER,to?to.b:null);gl.viewport(0,0,to?to.w:cw,to?to.h:ch);let n=0;for(const k in bind){const l=p.u(k);if(l){gl.activeTexture(gl.TEXTURE0+n);gl.bindTexture(gl.TEXTURE_2D,bind[k]);gl.uniform1i(l,n++)}}gl.uniform2f(p.u('size'),W,H);gl.uniform2f(p.u('cam'),...U.cam);gl.uniform1f(p.u('time'),U.time);gl.uniform1fv(p.u('f[0]'),f);set?.(p);if(p!==P.drop){gl.bindVertexArray(quad);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}}
+draw(P.sky,sky);gl.bindTexture(gl.TEXTURE_2D,sky.t);gl.generateMipmap(gl.TEXTURE_2D);
+
+function fit(w,h,cssW,cssH){const d=Math.min(devicePixelRatio||1,1.5)*me.quality,nw=Math.round(cssW*d),nh=Math.round(cssH*d);if(w===W&&h===H&&nw===cw&&nh===ch)return;
+ for(const t of[A,T,S?.t,main?.t])t&&gl.deleteTexture(t);for(const t of[S,main])t&&gl.deleteFramebuffer(t.b);W=w;H=h;cw=cv.width=nw;ch=cv.height=nh;
+ A=tex(W,H,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE);T=tex(W,H,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE);S=target(W,H);main=target(cw,ch)}
+// drops: x, y on the ground, height, how bright; and their speed and size
+const pool=Array.from({length:MAX},()=>({l:0}));let next=0;
+const emit=(x,y,z,vx,vy,vz,l,r)=>{const p=pool[next=(next+1)%MAX];Object.assign(p,{x,y,z,vx,vy,vz,l,t:l,r})};
+const R=(a,b)=>a+Math.random()*(b-a);let last=[],who=new Float32Array(32);
+function water(s,dt){const swim=[];if(s[670])swim.push([s[640]/256,s[641]/256,1,'d']);for(let i=1900;i<3100;i+=8)if(s[i]===19&&swim.length<8){const x=s[i+1]-770,y=s[i+2]-470;if(x*x/7056+y*y/3844<.95)swim.push([s[i+1],s[i+2],.35,i])}
+ who.fill(0);const now={};swim.forEach(([x,y,big,k],i)=>{const o=last[k]||[x,y],vx=(x-o[0])/dt,vy=(y-o[1])/dt,v=Math.min(Math.hypot(vx,vy),160);now[k]=[x,y];who.set([x-770,y-470,big*(.006+v*.00042)*(1+.5*Math.sin(U.time*9+i)),big>.5?34:12],i*4);
+  // to picture space: u right, v toward us
+  const u=x-y,w=x+y,du=vx-vy,dw=vx+vy;if(big>.5&&v>14)for(let n=0;n<(phone?7:16);n++){const side=n%2?1:-1,l=Math.hypot(du,dw)||1,nx=-dw/l*side,ny=du/l*side,a=R(-9,13);emit(u+du/l*a+nx*8,w+dw/l*a+ny*8,R(0,3),du*.45+nx*R(8,38),dw*.45+ny*R(8,38),R(18,62),R(.35,.75),R(.35,.85))}if(big>.5&&v>14&&Math.random()<.5)emit(u-du*.05,w-dw*.05,3,du*.2+R(-8,8),dw*.2+R(-8,8),R(6,14),1,R(4,8))});last=now;
+ // the fountain
+ const fu=488-360,fw=848;for(let n=0;n<(phone?4:9);n++){const a=R(0,6.28),q=R(8,20);emit(fu,fw,R(40,44),Math.cos(a)*q,Math.sin(a)*q,R(30,48),R(.8,1.15),R(.35,.8))}}
+function fly(dt){let n=0;for(const p of pool){if(p.l<=0)continue;p.l-=dt;const mist=p.r>3;p.vz-=(mist?6:150)*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;if(p.z<0)p.l=0;if(p.l<=0)continue;const a=Math.min(1,p.l/p.t*2.5);drops.set([p.x,p.y,p.z,mist?a*.07:a*.85,p.vx,p.vy,p.vz,p.r],n++*8)}return n}
+
+// s is the state, a and b where the two pictures begin, steps how many frames went by
+me.draw=(s,mem,a,b,w,h,cssW,cssH,dt,steps)=>{fit(w,h,cssW,cssH);for(const[x,o]of[[A,a],[T,b]]){gl.bindTexture(gl.TEXTURE_2D,x);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(mem,o,W*H*4))}
+ U.time+=dt;U.cam=[Math.floor(s[655]/256),Math.floor(s[656]/256)];if(steps)water(s,steps/60);const n=fly(dt);
+ for(let i=0;i<2&&steps;i++){draw(P.wave,wave[1],{Wave:wave[0].t},p=>{gl.uniform4fv(p.u('who[0]'),who);gl.uniform2f(p.u('res'),256,192)});wave.reverse()}
+ gl.disable(gl.BLEND);draw(P.shadow,S,{T});draw(P.main,main,{A,T,S:S.t,Sky:sky.t,Wave:wave[0].t});
+ if(n){gl.bindVertexArray(dropVA);gl.bindBuffer(gl.ARRAY_BUFFER,db);gl.bufferSubData(gl.ARRAY_BUFFER,0,drops,0,n*8);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.ONE,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);draw(P.drop,main,{T,S:S.t});gl.bindVertexArray(dropVA);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n);gl.disable(gl.BLEND)}
+ draw(P.last,null,{X:main.t})};
+cv.addEventListener('webglcontextlost',()=>{me.ok=false});
+return me})();
+</script>
