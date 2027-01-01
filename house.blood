@@ -343,7 +343,8 @@ fn thing(st: [i32], mut px: [u32], w: i32, k: i32) {
     let broken = st[s] == 1
     let x = sx(st, home.X_OF[i], home.Y_OF[i])
     let y = sy(st, home.X_OF[i], home.Y_OF[i])
-    let id = if broken { AFTER[i] } else { WHOLE[i] }
+    let torn = home.stage_of(st, k)
+    let id = if torn > 0 { (if k == home.SOFA { scenery.H_SOFA_1 } else { scenery.H_BED_1 }) + torn - 1 } else if broken { AFTER[i] } else { WHOLE[i] }
     if id < 0 { return }
     let p = draw.Pic { w, h: draw.TALL }
     let on_top: i32 = height_of(k)

@@ -46,7 +46,7 @@ const RX_OF: [i32; 25] = [25, 15, 36, 17, 48, 0, 0, 0, 14, 22, 0, 20, 9, 9, 0, 0
 const RY_OF: [i32; 25] = [46, 26, 16, 17, 19, 0, 0, 0, 20, 16, 0, 18, 9, 9, 0, 0, 8, 0, 0, 0, 0, 0, 15, 13, 28]
 const WORTH: [i32; 25] = [16, 10, 6, 8, 0, 6, 10, 6, 12, 10, 14, 10, 6, 6, 6, 6, 8, 8, 4, 0, 14, 4, 0, 6, 12]
 const ALL_WORTH: i32 = 188
-const LONG: [i32; 25] = [190, 60, 130, 50, 0, 120, 130, 120, 56, 100, 46, 120, 90, 90, 90, 30, 80, 24, 70, 0, 46, 70, 0, 60, 120]
+const LONG: [i32; 25] = [84, 60, 130, 50, 0, 120, 130, 120, 56, 100, 46, 120, 90, 90, 90, 30, 80, 24, 70, 0, 46, 70, 0, 60, 84]
 /// Low walls between the rooms: from x, y to x, y.
 pub const INNER: [i32; 12] = [248, 0, 254, 130, 294, 124, 380, 130, 222, 168, 228, 280]
 
@@ -79,9 +79,12 @@ pub const TRAIL_N: u64 = 6415
 pub const SPRAYS: u64 = 6416 // cans set off
 pub const WORN: u64 = 6417   // how much of the worth is gone
 pub const TRAIL: u64 = 6420  // 80 points of paper
-pub const IN_IT: u64 = 6590   // 1 while the dog is in the bath or on the bed
+pub const IN_IT: u64 = 6590   // 1 while the dog is in the bath, on the sofa or on the bed
 const FROM_X: u64 = 6591     // where it came from
 const FROM_Y: u64 = 6592
+pub const RIPPED: u64 = 6594  // 2 slots: how far the sofa and the bed are scratched, 0 to 3
+pub const RIPS: u64 = 6596    // counts every visit that left marks
+pub const RIP_AT: u64 = 6597  // the last one: the stage, and 10 more for the bed
 pub const SOAKED: u64 = 6593 // how many things it has made wet
 pub const WET_OF: u64 = 6600 // a slot for each thing, 0 to 100
 pub const CAN_LEN: i32 = 330
@@ -214,9 +217,30 @@ fn context(mut st: [i32]) {
 }
 
 /// How the dog holds itself while it does this.
-fn act_of(k: i32) -> i32 { if k == SOFA || k == PLANT { sim.DIG } else if k == BATH || k == BED { sim.WALLOW } else if k >= CHICKEN && k <= SAUSAGES { sim.EAT } else { sim.STEAL } }
+fn act_of(k: i32) -> i32 { if k == SOFA || k == PLANT || k == BED { sim.DIG } else if k == BATH { sim.WALLOW } else if k >= CHICKEN && k <= SAUSAGES { sim.EAT } else { sim.STEAL } }
 
 pub fn long_of(k: i32) -> i32 { LONG[k.to_u64()] }
+
+/// The sofa and the bed take three visits: scratched, torn, in ruins.
+pub fn stage_of(st: [i32], k: i32) -> i32 { if k == SOFA { st[RIPPED] } else if k == BED { st[RIPPED + 1] } else { 0 } }
+
+fn rip(mut st: [i32], k: i32) -> u32 {
+    let i = k.to_u64()
+    let b = if k == BED { RIPPED + 1 } else { RIPPED }
+    st[b] = st[b] + 1
+    st[slot(k) + 1] = 0
+    st[RIPS] = st[RIPS] + 1
+    st[RIP_AT] = st[b] + (if k == BED { 10 } else { 0 })
+    // the last visit brings the rest of it down
+    if st[b] >= 3 { return done(mut st, k) }
+    st[WORN] = st[WORN] + WORTH[i] / 3
+    sim.points(mut st, WORTH[i] * 3)
+    sim.chain(mut st)
+    let x = X_OF[i] + (if k == SOFA { 44 } else { 0 })
+    litter(mut st, 5, x, Y_OF[i], 40, 6 * st[b])
+    town.burst(mut st, 8 * st[b], X_OF[i] + HX, Y_OF[i] + HY, 30, 800, 420, 2)
+    sim.EV_SMASH
+}
 
 fn done(mut st: [i32], k: i32) -> u32 {
     let i = k.to_u64()
@@ -229,7 +253,7 @@ fn done(mut st: [i32], k: i32) -> u32 {
     st[slot(k)] = 1
     st[LAST] = k + 1
     st[BROKEN] = st[BROKEN] + 1
-    st[WORN] = st[WORN] + WORTH[i]
+    st[WORN] = st[WORN] + WORTH[i] - (if k == SOFA || k == BED { WORTH[i] / 3 * 2 } else { 0 })
     sim.points(mut st, WORTH[i] * 10)
     sim.chain(mut st)
     match k {
@@ -332,7 +356,7 @@ fn work(mut st: [i32]) -> u32 {
         // up at the counter with the front paws, then down with the loot
         st[sim.ACT_T] = if t < 70 { 6 + t * 34 / 70 } else { town.RAID_OUT + (t - 70) }
         if t == 70 { ev = ev | sim.EV_STEAL }
-    } else if st[IN_IT] == 1 { st[sim.ACT_T] = 10 + t % 40 } else { st[sim.ACT_T] = st[sim.ACT_T] + 1 }
+    } else if k == BATH { st[sim.ACT_T] = 10 + t % 40 } else { st[sim.ACT_T] = st[sim.ACT_T] + 1 }
     if k == BATH {
         // scrub, splash
         st[town.SOAK] = std.num.min(st[town.SOAK] + 2, 100)
@@ -348,12 +372,13 @@ fn work(mut st: [i32]) -> u32 {
         let y = st[town.Y] / 256 - st[town.FACE] * 9
         town.burst(mut st, 2, x, y, 14, 500, 260, specks(k))
         if t % 18 == 0 && k != BATH { ev = ev | (if k == SOFA || k == PLANT || k == BED { sim.EV_DIG } else { sim.EV_CHOMP }) }
-        if k == SOFA { litter(mut st, 5, X_OF[0] + 40, Y_OF[0], 40, 1) }
+        // the more it is torn, the more comes out of it
+        if (k == SOFA || k == BED) && t % 27 < 9 * (stage_of(st, k) + 1) { litter(mut st, 5, X_OF[k.to_u64()] + (if k == SOFA { 44 } else { 0 }), Y_OF[k.to_u64()], 40, 1) }
     }
     if t >= all {
         st[sim.ACT] = 0
         st[DOING] = 0
-        ev = ev | done(mut st, k)
+        ev = ev | (if k == SOFA || k == BED { rip(mut st, k) } else { done(mut st, k) })
     }
     ev
 }
@@ -549,15 +574,17 @@ pub fn step(mut st: [i32], input: u32) -> u32 {
             st[sim.WANT] = 0
             st[sim.LOOK] = 0
             let i = k.to_u64()
-            if k == BATH || k == BED {
+            if k == BATH || k == BED || k == SOFA {
                 st[IN_IT] = 1
                 st[FROM_X] = st[town.X]
                 st[FROM_Y] = st[town.Y]
-                st[town.X] = (HX + X_OF[i]) * 256
-                st[town.Y] = (HY + Y_OF[i]) * 256
-                st[sim.Y] = (if k == BATH { 10 } else { 20 }) * 256
+                // every visit at another place: along the seat, down the blanket
+                let at = stage_of(st, k) - 1
+                st[town.X] = (HX + X_OF[i] + (if k == BED { 8 + at * 14 } else if k == SOFA { 7 } else { 0 })) * 256
+                st[town.Y] = (HY + Y_OF[i] + (if k == SOFA { at * 18 } else { 0 })) * 256
+                st[sim.Y] = (if k == BATH { 10 } else if k == SOFA { 15 } else { 20 }) * 256
             }
-            st[town.FACE] = if (st[town.X] - st[town.Y]) / 256 <= X_OF[i] + HX - Y_OF[i] - HY { 1 } else { -1 }
+            st[town.FACE] = if st[IN_IT] == 1 && k != BATH { if stage_of(st, k) == 1 { -1 } else { 1 } } else if (st[town.X] - st[town.Y]) / 256 <= X_OF[i] + HX - Y_OF[i] - HY { 1 } else { -1 }
         } else if st[sim.WANT] > 0 && st[sim.CTX] == sim.SHAKE {
             st[sim.ACT] = sim.SHAKE
             st[sim.ACT_T] = 0
@@ -709,6 +736,25 @@ test "the house comes apart, and then she is back" {
         game.walk(mut st, 9)
         assert st[sim.SCENE] == game.TOWN && st[town.LEASH] == 1 && st[town.FOAMY] == foam && st[sim.SCORE] == score
         for _j: u64 in 0..200 { let _ = game.step(mut st, 0) }
+    }
+}
+
+test "the sofa and the bed take three visits each" {
+    for k: i32 in [SOFA, BED] {
+        let st: Vec<i32> = Vec.filled(sim.SIZE, 0)
+        game.start_home(mut st, 5, 300)
+        for visit: i32 in 1i32..4 {
+            st[town.X] = (HX + (if k == SOFA { 68 } else { 282 })) * 256
+            st[town.Y] = (HY + (if k == SOFA { 206 } else { 190 })) * 256
+            let _ = game.step(mut st, 0)
+            assert st[TARGET] == k + 1
+            let _ = game.step(mut st, 12)
+            assert st[IN_IT] == 1
+            for _i: u64 in 0..130 { let _ = game.step(mut st, 4) }
+            assert stage_of(st, k) == visit && st[IN_IT] == 0
+            assert (st[slot(k)] == 1) == (visit == 3)
+        }
+        assert st[WORN] == WORTH[k.to_u64()] && st[BROKEN] == 1
     }
 }
 
