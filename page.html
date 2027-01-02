@@ -19,7 +19,7 @@ img,canvas{image-rendering:pixelated}
 #c{display:block;flex:none}
 #light{position:absolute;inset:0;margin:auto}
 /* top: the owner, the goal, the pause */
-#hud{position:absolute;inset:var(--top) var(--side) auto;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}
+#hud{position:absolute;inset:var(--top) var(--side) auto;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none;zoom:.86}
 #badge,#pause{flex:none;width:60px;height:60px;border-radius:50%;box-shadow:0 3px 0 #1d2f3a66}
 #badge{--p:0%;background:conic-gradient(#e23b34 var(--p),var(--cream) 0);display:grid;place-items:center}
 #badge span{width:46px;height:46px;border-radius:50%;background:#bfe3f2;overflow:hidden;display:grid;place-items:end center}
@@ -42,15 +42,15 @@ img,canvas{image-rendering:pixelated}
 #stage.hit{animation:hit .28s}@keyframes hit{25%{transform:translate(-7px,4px)}50%{transform:translate(6px,-5px)}75%{transform:translate(-4px,-3px)}}
 #combo{position:absolute;direction:ltr;top:72px;right:0;transform:rotate(4deg);font:700 34px/1 Karantina,Rubik,sans-serif;background:#d8453b;color:#fff;padding:5px 14px 2px;border-radius:8px}
 /* what the dog thinks */
-#bubble{position:absolute;left:0;top:0;width:max-content;max-width:230px;background:#fff;border:4px solid var(--ink);border-radius:26px;padding:8px 16px 6px;display:flex;align-items:center;gap:10px;font:700 30px/1 Karantina,Rubik,sans-serif;pointer-events:none;opacity:0;transition:opacity .18s}
+#bubble{position:absolute;left:0;top:0;width:max-content;max-width:190px;background:#fff;border:3px solid var(--ink);border-radius:22px;padding:6px 13px 4px;display:flex;align-items:center;gap:8px;font:700 24px/1 Karantina,Rubik,sans-serif;pointer-events:none;opacity:0;transition:opacity .18s}
 #bubble.on{opacity:1}
-#bubble img{height:26px;flex:none}
-#bubble::before,#bubble::after{content:"";position:absolute;left:var(--tail,50%);background:#fff;border:4px solid var(--ink);border-radius:50%}
-#bubble::before{width:19px;height:16px;top:calc(100% + 1px)}
-#bubble::after{width:12px;height:11px;border-width:3px;top:calc(100% + 19px);margin-left:-9px}
-#flash{position:absolute;inset:24% 0 auto;text-align:center;font:700 clamp(48px,15vmin,96px)/1 Karantina,Rubik,sans-serif;color:#d8453b;text-shadow:0 3px 0 #fff8e6,3px 0 0 #fff8e6,-3px 0 0 #fff8e6,0 -3px 0 #fff8e6;pointer-events:none;opacity:0;transform:scale(.6);transition:opacity .15s,transform .2s}
+#bubble img{height:21px;flex:none}
+#bubble::before,#bubble::after{content:"";position:absolute;left:var(--tail,50%);background:#fff;border:3px solid var(--ink);border-radius:50%}
+#bubble::before{width:16px;height:13px;top:calc(100% + 1px)}
+#bubble::after{width:12px;height:11px;border-width:3px;top:calc(100% + 15px);margin-left:-8px}
+#flash{position:absolute;inset:24% 0 auto;text-align:center;font:700 clamp(40px,12vmin,84px)/1 Karantina,Rubik,sans-serif;color:#d8453b;text-shadow:0 3px 0 #fff8e6,3px 0 0 #fff8e6,-3px 0 0 #fff8e6,0 -3px 0 #fff8e6;pointer-events:none;opacity:0;transform:scale(.6);transition:opacity .15s,transform .2s}
 #flash.on{opacity:1;transform:none}
-#flash.good{color:#1c7341;font-size:clamp(38px,11vmin,72px)}
+#flash.good{color:#1c7341;font-size:clamp(34px,9.5vmin,64px)}
 /* the controls float over the picture */
 #pad{position:absolute;inset:auto var(--side) var(--low);height:190px;direction:ltr;pointer-events:none}
 #pad button{pointer-events:auto;position:absolute;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;box-shadow:0 5px 0 #1d2f3a77}
@@ -146,14 +146,14 @@ h1{font-size:64px}#card{gap:6px}#intro{max-width:620px;flex-flow:row wrap;justif
 <div id="done" hidden><div role="dialog" aria-labelledby="donetitle"><h2 id="donetitle"></h2><p id="doneline"></p><ul id="starlist"></ul><button id="onward" class="big">ממשיכים</button><button id="tomenu" class="small" hidden>לתפריט</button></div></div>
 <div id="rest" hidden><div id="sheet" role="dialog" aria-label="הפסקה"><h2>רגע, מריחים</h2><canvas id="map" width="116" height="58" role="img" aria-label="מפת השטחים"></canvas><ul id="facts"></ul>
 <div id="keys"><span><kbd>חצים</kbd> או עכבר לחוץ: ללכת</span><span><kbd>רווח</kbd> הכפתור הצהוב</span><span><kbd>C</kbd> פיפי</span><span><kbd>B</kbd> נביחה</span><span><kbd>Esc</kbd> הפסקה</span></div>
-<div class="row"><button id="sound" aria-pressed="true"></button><button id="lamp" aria-pressed="true"></button><button id="skip" hidden>לדלג לטיול</button><button id="again">מהתחלה</button></div><button id="back" class="big">ממשיכים</button></div></div>
+<div class="row"><button id="sound" aria-pressed="true"></button><button id="lamp" aria-pressed="true"></button><button id="view" aria-pressed="true"></button><button id="skip" hidden>לדלג לטיול</button><button id="again">מהתחלה</button></div><button id="back" class="big">ממשיכים</button></div></div>
 </main>
 @@LIGHT@@<script>
 {
 // The game is compiled from Blood: game.blood, town.blood, street.blood and scenery.blood (roaming), sim.blood and draw.blood (the chase), art.blood.
 const WASM="@@WASM@@";
-const N=@@sim.SIZE@@,BAND=@@draw.H@@,TALL=@@draw.TALL@@,MAXW=600,AREA=@@draw.AREA@@,LEN=AREA*2+8; // rows of the chase, and the most of the neighborhood
-const S={turf:@@town.TURF@@,wanted:@@town.WANTED@@,taken:@@town.TAKEN@@,retaken:@@town.RETAKEN@@,guards:@@town.GUARDS@@,crowed:@@town.CROWED@@,rips:@@home.RIPS@@,ripAt:@@home.RIP_AT@@,target:@@town.TARGET@@,stuck:@@town.STUCK@@,stucks:@@town.STUCKS@@,soak:@@town.SOAK@@,
+const N=@@sim.SIZE@@,BAND=@@draw.H@@,TALL=@@draw.TALL@@,MAXW=760,AREA=@@draw.AREA@@,LEN=AREA*2+8; // rows of the chase, and the most of the neighborhood
+const S={gurgle:@@town.GURGLE@@,squirts:@@town.SQUIRTS@@,runny:@@town.RUNNY@@,runsOn:@@town.RUNS_ON@@,plates:@@town.PLATES@@,turf:@@town.TURF@@,wanted:@@town.WANTED@@,taken:@@town.TAKEN@@,retaken:@@town.RETAKEN@@,guards:@@town.GUARDS@@,crowed:@@town.CROWED@@,rips:@@home.RIPS@@,ripAt:@@home.RIP_AT@@,target:@@town.TARGET@@,stuck:@@town.STUCK@@,stucks:@@town.STUCKS@@,soak:@@town.SOAK@@,
   soaked:@@home.SOAKED@@,inIt:@@home.IN_IT@@,lives:@@danger.LIVES@@,hurts:@@danger.HURTS@@,hurtBy:@@danger.HURT_BY@@,bladder:@@danger.BLADDER@@,
   dry:@@danger.DRY@@,drinks:@@danger.DRINKS@@,hugs:@@danger.HUGS@@,honks:@@danger.HONKS@@,warden:@@danger.WARDEN@@,ran:@@danger.SCARED@@,
   tired:@@town.TIRED@@,mess:@@home.MESS@@,left:@@home.LEFT@@,phase:@@home.PHASE@@,phaseT:@@home.PHASE_T@@,aim:@@home.TARGET@@,
@@ -216,9 +216,13 @@ function faces(){const w=260;DOGS.forEach(([i])=>{e.leash_init(rp,N,3,w);const r
 function pick(i){skin=i;st()[S.skin]=i;DOGS.forEach(([k])=>$('dog'+k).setAttribute('aria-pressed',k===i));try{localStorage.setItem('leash-dog',i)}catch{}}
 // The picture fills the window. The neighborhood takes as many rows as fit; the chase
 // and the ending are 224 rows high, so there the page adds sky above and street below.
-const HOME=@@game.HOME@@,inTown=()=>scene===TOWN||scene===2||scene===HOME||scene===-1;
+const HOME=@@game.HOME@@,inPark=()=>scene===TOWN||scene===2||scene===-1,inTown=()=>inPark()||scene===HOME;
+let far=true,reach=1; // reach: less of the park on a phone that cannot keep up
+try{far=localStorage.getItem('leash-view')!=='near'}catch{}
 function size(){const w=innerWidth,h=innerHeight,a=w/h,town=inTown(),wide=matchMedia('(hover:hover) and (pointer:fine)').matches&&a>1;
-  let v=town?Math.max(260,Math.min(MAXW,Math.sqrt((wide?170000:100000)*a))):a>1.1?Math.min(440,BAND*a):260,r=Math.max(BAND,Math.min(TALL,v/a));
+  // the park from further away, the rooms from close by
+  const much=inPark()&&far?wide?300000:a>1?170000:265000:wide?170000:100000;
+  let v=town?Math.max(260,Math.min(inPark()?MAXW:600,Math.sqrt(much*reach*a))):a>1.1?Math.min(440,BAND*a):260,r=Math.max(BAND,Math.min(TALL,v/a));
   v=Math.round(Math.max(200,Math.min(v,r*a)));r=Math.round(r);const k=Math.min(w/v,h/r);
   c.width=v;c.height=r;c.style.width=Math.ceil(v*k)+'px';c.style.height=Math.ceil(r*k)+'px';if(e){st()[S.view]=v;st()[S.viewH]=r}}
 function tone(f,to,len,type='square',vol=.05,at=0){if(!ac||!sound)return;const o=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime+at;o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+len);a.gain.setValueAtTime(vol,t);a.gain.exponentialRampToValueAtTime(.0001,t+len);o.connect(a).connect(ac.destination);o.start(t);o.stop(t+len)}
@@ -287,7 +291,7 @@ let flashing;
 function flash(text,good,ms=1100){const f=$('flash');f.textContent=text;f.className='on'+(good?' good':'');clearTimeout(flashing);flashing=setTimeout(()=>f.className=f.className.replace('on',''),ms)}
 // Buttons and goals follow the scene.
 let scene=-1,round=0,paused=false;
-function stage(){const s=st();if(s[S.scene]===scene&&s[S.round]===round)return;const was=scene,wasTown=inTown();scene=s[S.scene];if(wasTown!==inTown())size();
+function stage(){const s=st();if(s[S.scene]===scene&&s[S.round]===round)return;const was=scene,wasTown=inTown(),wasPark=inPark();scene=s[S.scene];if(wasTown!==inTown()||wasPark!==inPark())size();
   document.body.classList.toggle('town',scene!==CHASE&&scene!==3);document.body.classList.toggle('film',scene===3);document.body.classList.toggle('home',scene===HOME);won=scene===3&&playing;
   if(!playing){round=s[S.round];return}
   if(scene===HOME)announce();else if(scene===2)flash('התאהבת!',false,1500);else if(scene===CHASE)flash('תשיג אותה!',false,1200);else if(scene===TOWN&&(was!==TOWN||s[S.round]!==round))s[S.leash]&&stageNo<STAGES.length?announce():flash(s[S.leash]?'יוצאים לטיול':'שכונה '+s[S.round],true);
@@ -315,8 +319,10 @@ function toMenu(){$('done').hidden=true;paused=false;playing=over=false;fresh();
 let lamp=true,late=0,shown=0,repaint=false;try{lamp=localStorage.getItem('leash-light')!=='off'}catch{}
 const lampText=()=>{$('lamp').hidden=!light.ok;$('lamp').textContent=lamp?'תאורה: פועלת':'תאורה: כבויה';$('lamp').setAttribute('aria-pressed',lamp)};
 $('lamp').onclick=()=>{lamp=!lamp;try{localStorage.setItem('leash-light',lamp?'on':'off')}catch{}lampText();repaint=true};lampText();
+const viewText=()=>{$('view').textContent=far?'מבט: רחוק':'מבט: קרוב';$('view').setAttribute('aria-pressed',far)};
+$('view').onclick=()=>{far=!far;try{localStorage.setItem('leash-view',far?'far':'near')}catch{}viewText();size();repaint=true};viewText();
 // Smooth before pretty: fewer pixels while frames come late.
-function smooth(dt){shown++;late+=((dt>.024?1:dt<.018?-.25:0)-late)*.03;if(shown<90||shown%45)return;if(late>.35&&light.quality>.4)light.quality=Math.max(.4,light.quality*.82),late=0;else if(late<-.2&&light.quality<1)light.quality=Math.min(1,light.quality*1.08),late=0}
+function smooth(dt){shown++;late+=((dt>.024?1:dt<.018?-.25:0)-late)*.03;if(shown<90||shown%45)return;if(late>.35&&light.quality<=.4&&inPark()&&far&&reach>.5)reach*=.85,late=0,size();else if(late>.35&&light.quality>.4)light.quality=Math.max(.4,light.quality*.82),late=0;else if(late<-.2&&light.quality<1)light.quality=Math.min(1,light.quality*1.08),late=0}
 // The pause shows what the dog's nose knows: the map and how far things are.
 function rest(on){if(on&&(!playing||scene===3||!$('done').hidden))return;paused=on;$('rest').hidden=!on;up();if(!on)return;let rows0;const s=st(),w=260,r=new Int32Array(e.memory.buffer,rp,N),town=scene===TOWN||scene===2;$('skip').hidden=scene!==HOME||sideGame;$('map').hidden=!town;
   if(town){r.set(s);r[S.map]=1;r[@@sim.TICK@@]=36;e.leash_draw(rp,N,pp,w*TALL,w);const im=new ImageData(new Uint8ClampedArray(e.memory.buffer,pp,w*60*4).slice(),w,60);$('map').getContext('2d').putImageData(im,0,-2)}
@@ -339,6 +345,7 @@ function think(s,walk,ready){
   if(s[S.hat]===1)return['bin','היא לא רואה כלום!'];
   if(s[S.loop]&&Math.abs(s[S.loopT])>40)return['','הסתבכנו בעץ!'];
   if(s[S.drinks])return['','גלוג גלוג גלוג'];
+  if(s[S.squirts])return['poop',s[S.squirts]===3?'הבטן שלי... גררר':'זה עוד לא נגמר'];
   if(s[S.scene]===TOWN&&s[S.stuck])return['bin','הלו? הלו? הד!'];
   if(!walk&&s[S.bladder]<12)return['drop','צריך לשתות משהו'];
   if(!walk&&s[S.lives]===1)return['heart','אאוץ׳. להיזהר עכשיו'];
@@ -373,7 +380,7 @@ function hud(r){const s=st(),town=scene===TOWN||scene===2,walk=town&&s[S.leash]>
   if(key==='duel')[0,1].forEach(i=>{const w=Math.min(100,100*s[S.area+i]/(s[S.wanted]||12))+'%',n=$('duel').children[i];if(n.style.width!==w)n.style.width=w});
   if(key==='bar'){const w=home?s[S.mess]:tied?s[S.fray]:town?s[S.impress]:100-100*s[S.lead]/(s[S.leadMax]||1);$('fill').style.width=w+'%';const i=ICON[tied||home?'paw':'heart'];if($('end').src!==i)$('end').src=i}
   const thing=home&&!jumps(s)?THINGS[(s[S.doing]||s[S.aim])-1]:0;if(thing){const a=$('act');if(a.dataset.k!==thing[1]+thing[0]){a.dataset.k=thing[1]+thing[0];a.children[0].src=ICON[thing[1]];a.children[1].textContent=thing[0];a.classList.add('on');a.children[2].textContent='רווח'}return}
-  const j=jumps(s),k=j?0:s[S.act]||s[S.ctx]||4,on=k!==4,a=$('act'),tk=town&&k===6?s[s[s[S.act]?@@sim.ACT_E@@:S.target]]:0,al=tk===@@town.BASKET@@?['להציץ','bin']:tk===@@town.BAG@@?['לקרוע','paw']:tk===@@town.SCRAP@@?['לזלול','food']:0;if(al){if(a.dataset.k!==al[0]){a.dataset.k=al[0];a.children[0].src=ICON[al[1]];a.children[1].textContent=al[0];a.classList.add('on');a.children[2].textContent='רווח'}}else if(a.dataset.k!=k+'/'+scene){a.dataset.k=k+'/'+scene;a.children[0].src=ICON[ACTI[k]];a.children[1].textContent=ACT[k];a.classList.toggle('on',on);a.children[2].textContent=scene===CHASE?'↓':'רווח'}
+  const j=jumps(s),k=j?0:s[S.act]||s[S.ctx]||4,on=k!==4,a=$('act'),tk=town&&k===6?s[s[s[S.act]?@@sim.ACT_E@@:S.target]]:0,al=tk===@@town.BASKET@@?['להציץ','bin']:tk===@@town.BAG@@?['לקרוע','paw']:tk===@@town.SCRAP@@||tk===@@town.DISH@@?['לזלול','food']:0;if(al){if(a.dataset.k!==al[0]){a.dataset.k=al[0];a.children[0].src=ICON[al[1]];a.children[1].textContent=al[0];a.classList.add('on');a.children[2].textContent='רווח'}}else if(a.dataset.k!=k+'/'+scene){a.dataset.k=k+'/'+scene;a.children[0].src=ICON[ACTI[k]];a.children[1].textContent=ACT[k];a.classList.toggle('on',on);a.children[2].textContent=scene===CHASE?'↓':'רווח'}
   const can=s[S.spot]>0&&!s[S.act];if($('pee').classList.contains('on')!==can)$('pee').classList.toggle('on',can)}
 function tick(t){requestAnimationFrame(tick);let dt=Math.min(t-last,80);last=t;
   // Screens report slightly uneven times; at 60 Hz take exactly one step a frame.
@@ -387,7 +394,7 @@ function tick(t){requestAnimationFrame(tick);let dt=Math.min(t-last,80);last=t;
       const news=(k,text,good)=>{if(q[S[k]]>(was[k]||0))flash(text,good,1400);was[k]=q[S[k]]};
       if(q[S.hurts]>(was.hurts||0)){const b=q[S.hurtBy];flash(['','ביפ ביפ!!','דו״ח!','חחחששש!'][b],false,1200);if(b===1){tone(415,410,.3,'square',.09);tone(520,515,.3,'square',.09)}if(b===3){psh(.25);tone(900,420,.22,'sawtooth',.07)}const g0=$('stage');g0.classList.remove('hit');void g0.offsetWidth;g0.classList.add('hit');navigator.vibrate?.(60)}was.hurts=q[S.hurts];
       if(q[S.honks]>(was.honks||0))[0,.17].forEach(a=>{tone(415,412,.12,'square',.05,a);tone(523,520,.12,'square',.05,a)});was.honks=q[S.honks];if(q[S.warden]===2&&was.warden!==2)for(let i=0;i<7;i++)tone(i%2?2500:2150,i%2?2150:2500,.06,'sine',.1,i*.055);was.warden=q[S.warden];if(q[S.ran]>(was.ran||0))tone(520,1150,.28,'sawtooth',.05);was.ran=q[S.ran];
-      news('stucks','מי כיבה את האור?!',false);news('hugs','איזה כלב טוב!',true);news('dry','נגמר הפיפי!',false);news('nope','לא פה!!',false);news('bonus','בונוס! אף אחד לא ראה',true);news('closed','סגרת שטח!',true);news('found','עצם!',true);news('buried','נקבר בסוד',true);was.buried=q[S.buried];news('stolen','גנבו לך עצם!',false);news('again','את זה כבר ניסינו...',false);if(q[S.floor]&&!was.floor)flash('הופה!',false,900);was.floor=q[S.floor];
+      if(q[S.squirts]&&!q[S.runsOn]&&q[S.gurgle]%70===35)[0,.13,.3].forEach((a,i)=>tone(95+i*25,48+i*12,.16,'sine',.2,a));if(q[S.runsOn]&&!was.runsOn){flash(['','הקלה...','עוד אחד!','אוי לא!!'][q[S.squirts]]||'אוי לא!!',false,1100);for(let i=0;i<7;i++)tone(210-i*9+i%2*40,80,.08,'sawtooth',.07,.3+i*.09)}was.runsOn=q[S.runsOn];news('plates','האוכל של החתולים!',true);news('stucks','מי כיבה את האור?!',false);news('hugs','איזה כלב טוב!',true);news('dry','נגמר הפיפי!',false);news('nope','לא פה!!',false);news('bonus','בונוס! אף אחד לא ראה',true);news('closed','סגרת שטח!',true);news('found','עצם!',true);news('buried','נקבר בסוד',true);was.buried=q[S.buried];news('stolen','גנבו לך עצם!',false);news('again','את זה כבר ניסינו...',false);if(q[S.floor]&&!was.floor)flash('הופה!',false,900);was.floor=q[S.floor];
       if(stageNo===1?q[S.leash]:stageNo===2)walked++;
       if(q[S.turf]===2&&stageNo===2){flash('כל הפארק שלי!',true,1900);[523,659,784,1047,1319].forEach((f,i)=>tone(f,f,.22,'triangle',.11,i*.12));finish()}
       if(q[S.turf]===1){news('taken','הוא סימן לך על העץ!',false);news('retaken','שלי. שלי. שלי.',true);news('guards','חתול שמירה!',true);news('crowed','הוא בטוח שהוא ניצח',false)}

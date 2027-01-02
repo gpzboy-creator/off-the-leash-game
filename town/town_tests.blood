@@ -441,7 +441,7 @@ test "a banana skin flies off with a shake and trips somebody" {
     assert q != 0 && st[PEEL] == 0 && st[q + 5] == 0
     let bx = st[q + 1] - 20
     let by = st[q + 2]
-    add(mut st, sim.PERSON, bx, by, 0)
+    add(mut st, sim.PERSON, bx, by, 3)
     let p = find_kind(st, sim.PERSON, bx, by)
     st[p + 6] = 1
     let fell = false
@@ -837,4 +837,56 @@ test "nobody leaves the park, not even two that pull each other" {
         assert st[Y] <= BOTTOM * 256
         assert st[OY] <= BOTTOM * 256
     }
+}
+
+test "a plate brings the cats, and together they go for a dog that comes near" {
+    let st = fresh(5)
+    clear(mut st)
+    st[LEASH] = 0
+    st[TURF] = 3
+    st[OX] = 60 * 256
+    st[OY] = 700 * 256
+    st[X] = 200 * 256
+    st[Y] = 690 * 256
+    add(mut st, DISH, 600, 268, 0)
+    let e = find_kind(st, DISH, 600, 268)
+    for _i: u64 in 0..500 { let _ = step(mut st, 0) }
+    assert guests(st, e) > 1
+    assert guarded(st, e)
+    st[X] = 626 * 256
+    st[Y] = 290 * 256
+    st[danger.LIVES] = 3
+    let ready = false
+    for _i: u64 in 0..120 {
+        let _ = step(mut st, 0)
+        if st[TARGET] == e.to_i32() && guarded(st, e) { ready = true }
+    }
+    assert !ready
+    assert st[danger.LIVES] == 2
+    assert st[danger.HURT_BY] == danger.BY_CAT
+}
+
+test "a plate without cats is a meal, and the belly pays for it" {
+    let st = fresh(5)
+    clear(mut st)
+    for n: u64 in 0..danger.CAT_N { st[danger.CATS + n * danger.CAT_W + 11] = 99999 }
+    st[LEASH] = 0
+    st[TURF] = 3
+    st[OX] = 60 * 256
+    st[OY] = 700 * 256
+    st[X] = 480 * 256
+    st[Y] = 580 * 256
+    st[TUMMY] = 45
+    add(mut st, DISH, 500, 560, 0)
+    let held: u32 = 4
+    let most: i32 = 0
+    for i: u64 in 0..1400 {
+        let go = if st[PLATES] == 0 { if i % 20 == 0 { held | 8 } else { held } } else { 0 }
+        let _ = step(mut st, go)
+        most = std.num.max(most, count_of(st, SPLAT))
+    }
+    assert st[PLATES] == 1
+    assert st[RUNNY] == 3
+    assert most == 3
+    assert st[SQUIRTS] == 0 && st[TUMMY] == 0
 }

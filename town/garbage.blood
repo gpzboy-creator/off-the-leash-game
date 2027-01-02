@@ -120,6 +120,19 @@ fn garbage(mut st: [i32], e: u64) -> u32 {
     let y = st[e + 2]
     st[sim.ACT] = 0
     st[sim.DIRT] = std.num.min(st[sim.DIRT] + (if kind == SCRAP { 3 } else { 14 }), 100)
+    if kind == DISH {
+        // fish, and older than it looked
+        remove(mut st, e)
+        st[PLATES] = st[PLATES] + 1
+        st[CHEW_T] = 90
+        st[BELLY] = std.num.min(st[BELLY] + 1, 2)
+        trouble(mut st)
+        mess(mut st, 5)
+        sim.points(mut st, 70)
+        upset(mut st, 65)
+        return sim.EV_TRICK | sim.EV_CHOMP
+    }
+    upset(mut st, if kind == SCRAP { 10 } else { 40 })
     if kind == SCRAP {
         remove(mut st, e)
         st[CHEW_T] = 70

@@ -55,7 +55,7 @@ pub fn bot(st: [i32], shy: bool) -> u32 {
     for n: u64 in 0..PROP_N {
         let e = PROPS + n * PROP_W
         let kind = st[e]
-        if st[e + 3] == 0 && (use_of(kind) != 0 || (kind == BONE_AT && st[BONE] == 0) || (is_post(kind) && st[e + 7] != 1) || kind == sim.POTS || kind == sim.TABLE || kind == sim.PIGEON) && !(kind == sim.MUD && st[sim.DIRT] > 60) {
+        if st[e + 3] == 0 && !(kind == DISH && guarded(st, e)) && (use_of(kind) != 0 || (kind == BONE_AT && st[BONE] == 0) || (is_post(kind) && st[e + 7] != 1) || kind == sim.POTS || kind == sim.TABLE || kind == sim.PIGEON) && !(kind == sim.MUD && st[sim.DIRT] > 60) {
             let d = dist(st[e + 1] - x, st[e + 2] - y)
             let risk: i32 = if st[LEASH] == 1 { if is_post(kind) { 0 } else { 5000 } } else if shy { std.num.max(260 - dist(st[e + 1] - st[OX] / 256, st[e + 2] - st[OY] / 256), 0) * 4 } else { 0 }
             // what she still wants comes first

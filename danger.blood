@@ -34,13 +34,17 @@ pub const WRITES: i32 = 4      // a ticket
 const SEES: i32 = 104
 
 // cats: 1 for there, x, y, mode, timer, 1 or -1 for right or left, goal x, y, 1 after a bark
-pub const CATS: u64 = 9100
-pub const CAT_W: u64 = 10
-pub const CAT_N: u64 = 4
+// 9 the plate it is at or goes to, 10 its seat there, 11 frames until it is hungry again
+pub const CATS: u64 = 8940
+pub const CAT_W: u64 = 12
+pub const CAT_N: u64 = 7
 pub const LICKS: i32 = 0
 pub const HISSES: i32 = 1      // a warning, then the paw
 pub const RUNS: i32 = 2
 pub const SULKS: i32 = 3
+pub const COMES: i32 = 4       // to a plate
+pub const EATS: i32 = 5
+const SMELLS: i32 = 340        // px, how far off it knows about one
 pub const SWIPE_AT: i32 = 34   // frames from the hiss to the paw
 pub const SWIPE_LEN: i32 = 58
 
@@ -61,8 +65,8 @@ pub fn enter(mut st: [i32]) {
     st[WARDEN + 1] = 860 * 256
     st[WARDEN + 2] = 716 * 256
     st[WARDEN + 7] = 3
-    // one cat in each part of the park, two of them where the trees stand close
-    let homes: [i32; 8] = [560, 224, 880, 560, 330, 330, 620, 640]
+    // a few in each part of the park
+    let homes: [i32; 14] = [560, 224, 880, 560, 330, 330, 620, 640, 110, 250, 1240, 590, 770, 655]
     for n: u64 in 0..CAT_N {
         let c = CATS + n * CAT_W
         st[c] = 1
@@ -283,8 +287,86 @@ fn warden(mut st: [i32]) -> u32 {
     0
 }
 
+/// The smell of a plate brings them from all around, as long as there is a free seat.
+fn hungry(mut st: [i32], c: u64) {
+    if st[c + 11] > 0 {
+        st[c + 11] = st[c + 11] - 1
+        return
+    }
+    if (st[sim.TICK] + c.to_i32()) % 40 != 0 { return }
+    for n: u64 in 0..town.PROP_N {
+        let e = town.PROPS + n * town.PROP_W
+        let here = st[e] == town.DISH && (st[e + 1] < town.STREET_A) == (st[c + 1] < town.STREET_A)
+        if here && town.dist(st[e + 1] - st[c + 1], st[e + 2] - st[c + 2]) < SMELLS {
+            for k: i32 in 0i32..town.SEATS {
+                let free = true
+                for m: u64 in 0..CAT_N { if st[CATS + m * CAT_W + 9] == e.to_i32() && st[CATS + m * CAT_W + 10] == k { free = false } }
+                if free {
+                    st[c + 3] = COMES
+                    st[c + 4] = 0
+                    st[c + 8] = 0
+                    st[c + 9] = e.to_i32()
+                    st[c + 10] = k
+                    return
+                }
+            }
+        }
+    }
+}
+
+/// A cat with a plate on its mind: there, eat, and off again when it is full.
+fn at_plate(mut st: [i32], c: u64, angry: bool) {
+    let e = st[c + 9].to_u64()
+    let (sx, sy) = town.seat(st[c + 10])
+    let gx = st[e + 1] + sx - st[c + 1]
+    let gy = st[e + 2] + sy - st[c + 2]
+    if angry {
+        st[c + 3] = HISSES
+        st[c + 4] = 0
+        return
+    }
+    if sim.abs(gx) + sim.abs(gy) > 3 {
+        st[c + 3] = COMES
+        if st[c + 4] % 2 == 0 {
+            st[c + 1] = st[c + 1] + sim.clamp(gx, -2, 2)
+            st[c + 2] = st[c + 2] + sim.clamp(gy, -2, 2)
+            if sim.abs(gx - gy) > 4 { st[c + 5] = if gx - gy > 0 { 1 } else { -1 } }
+        }
+        return
+    }
+    if st[c + 3] != EATS {
+        st[c + 3] = EATS
+        st[c + 4] = 0
+        st[c + 5] = if sx - sy > 0 { -1 } else { 1 }
+    }
+    // the last ones leave something
+    if st[c + 4] > 700 + st[c + 10] * 260 {
+        st[c + 3] = RUNS
+        st[c + 4] = 0
+        st[c + 6] = sim.clamp(st[c + 1] + sx * 7, 40, town.WW - 40)
+        st[c + 7] = sim.clamp(st[c + 2] + sy * 7, 150, 715)
+        st[c + 9] = 0
+        st[c + 11] = 1500
+    }
+}
+
 fn cats(mut st: [i32]) -> u32 {
     let ev: u32 = 0
+    // the first of a gang that gives in to a bark is the nearest one
+    let first: u64 = CAT_N
+    let close: i32 = 9999
+    for n: u64 in 0..CAT_N {
+        let c = CATS + n * CAT_W
+        if st[c + 9] != 0 && st[st[c + 9].to_u64()] != town.DISH {
+            st[c + 9] = 0
+            if st[c + 3] == COMES || st[c + 3] == EATS { st[c + 3] = LICKS }
+        }
+        let d = town.dist(st[town.X] / 256 - st[c + 1], st[town.Y] / 256 - st[c + 2])
+        if st[c + 9] != 0 && d < close {
+            close = d
+            first = n
+        }
+    }
     for n: u64 in 0..CAT_N {
         let c = CATS + n * CAT_W
         let dx = st[town.X] / 256 - st[c + 1]
@@ -293,7 +375,14 @@ fn cats(mut st: [i32]) -> u32 {
         let there = st[town.HIDDEN] == 0 && st[town.WET] == 0 && st[sim.MODE] == 0
         st[c + 4] = st[c + 4] + 1
         let woof = st[sim.ACT] == sim.BARK && (st[sim.ACT_T] == sim.WOOF_1 || st[sim.ACT_T] == sim.WOOF_2) && d < 120
-        if woof && st[c + 3] != RUNS {
+        let gang = st[c + 9] != 0 && town.guests(st, st[c + 9].to_u64()) > 1
+        if woof && gang && n != first {
+            // together they are not afraid of anybody
+            if st[c + 3] == EATS {
+                st[c + 3] = HISSES
+                st[c + 4] = 0
+            }
+        } else if woof && st[c + 3] != RUNS {
             // to the far side of the nearest lawn that is not the dog's
             let places: [i32; 20] = [560, 224, 880, 560, 330, 330, 620, 640, 110, 250, 840, 230, 400, 620, 1240, 590, 1180, 480, 760, 650]
             let best: i32 = -9999
@@ -324,6 +413,8 @@ fn cats(mut st: [i32]) -> u32 {
                 }
             }
             st[c + 8] = 1
+            st[c + 9] = 0
+            st[c + 11] = 900
             st[c + 3] = RUNS
             st[c + 4] = 0
             st[SCARED] = st[SCARED] + 1
@@ -343,7 +434,17 @@ fn cats(mut st: [i32]) -> u32 {
                 st[c + 1] = st[c + 1] + sim.clamp(gx * 3 / far + sim.clamp(gx, -1, 1) * (if sim.abs(gx) * 3 > sim.abs(gy) { 1 } else { 0 }), -3, 3)
                 st[c + 2] = st[c + 2] + sim.clamp(gy * 3 / far + sim.clamp(gy, -1, 1) * (if sim.abs(gy) * 3 > sim.abs(gx) { 1 } else { 0 }), -3, 3)
             }
+        } else if st[c + 9] != 0 && st[c + 3] != HISSES {
+            // whoever comes near the food has all of them against him
+            let e = st[c + 9].to_u64()
+            let thief = town.dist(st[town.X] / 256 - st[e + 1], st[town.Y] / 256 - st[e + 2]) < 64
+            at_plate(mut st, c, thief && there && st[SHIELD] == 0 && st[town.LEASH] == 0 && d < 90)
         } else if st[c + 3] == HISSES {
+            if st[c + 9] != 0 && st[c + 4] > 12 && st[c + 4] < SWIPE_AT && d > 26 && d < 90 && there {
+                // they go for him
+                st[c + 1] = st[c + 1] + sim.clamp(dx, -2, 2)
+                st[c + 2] = st[c + 2] + sim.clamp(dy, -2, 2)
+            }
             if dx != dy { st[c + 5] = if dx - dy > 0 { 1 } else { -1 } }
             if st[c + 4] == SWIPE_AT && d < 42 && there { ev = ev | hurt(mut st, BY_CAT, dx * 420 / std.num.max(d, 1), dy * 420 / std.num.max(d, 1), 46) }
             if st[c + 4] >= SWIPE_LEN {
@@ -352,10 +453,11 @@ fn cats(mut st: [i32]) -> u32 {
             }
         } else if st[c + 3] == SULKS {
             if st[c + 4] > 70 { st[c + 3] = LICKS }
+            hungry(mut st, c)
         } else if d < 46 && there && st[SHIELD] == 0 && st[town.LEASH] == 0 {
             st[c + 3] = HISSES
             st[c + 4] = 0
-        }
+        } else { hungry(mut st, c) }
     }
     ev
 }

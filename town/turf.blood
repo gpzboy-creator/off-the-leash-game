@@ -131,7 +131,7 @@ fn meets_cat(mut st: [i32], b: u64) -> u32 {
     let y = st[b + 2] / 256
     for n: u64 in 0..danger.CAT_N {
         let c = danger.CATS + n * danger.CAT_W
-        if (st[c + 3] == danger.LICKS || st[c + 3] == danger.SULKS) && dist(st[c + 1] - x, st[c + 2] - y) < 40 {
+        if (st[c + 3] == danger.LICKS || st[c + 3] == danger.SULKS || st[c + 3] == danger.EATS) && dist(st[c + 1] - x, st[c + 2] - y) < 40 {
             st[c + 3] = danger.HISSES
             st[c + 4] = danger.SWIPE_AT - 6
             st[c + 5] = if x - y >= st[c + 1] - st[c + 2] { 1 } else { -1 }

@@ -1,0 +1,161 @@
+/// People who feed the street cats, the plates that they leave, and what such a plate
+/// does to a dog.
+namespace town
+
+pub const FEEDER: u64 = 8932    // slot of the old lady who bends down right now, or 0
+pub const FEED_T: u64 = 8933    // frames left of that
+pub const FED: u64 = 8934       // counts plates
+pub const TUMMY: u64 = 8935     // 0 to 100: how much its belly has to put up with
+pub const GURGLE: u64 = 8936    // frames until the next burst
+pub const SQUIRTS: u64 = 8937   // how many are still to come
+pub const RUNS_ON: u64 = 8938   // 1 while one is under way
+pub const RUNNY: u64 = 8939     // counts them
+pub const PLATES: u64 = 9040    // counts plates that the dog has emptied
+
+pub const DISH: i32 = 32        // food for the cats; variant: plate, tin, tub; timer: its age
+pub const SPLAT: i32 = 33       // of a bad belly; slippery. timer: its age
+pub const FEED_LEN: i32 = 90
+const DISH_LEN: i32 = 60
+const DISH_MAX: i32 = 3
+const SPLAT_MAX: i32 = 7
+const SPLAT_LASTS: i32 = 3600
+const SQUIRT_LEN: i32 = 92
+pub const SEATS: i32 = 4
+
+/// Where a cat sits at a plate, from the middle of it.
+pub fn seat(k: i32) -> (i32, i32) {
+    match k {
+        0 => (-12, 12),
+        1 => (12, -12),
+        2 => (-17, -3),
+        _ => (4, -17),
+    }
+}
+
+/// How many cats are at a plate or on their way to it.
+pub fn guests(st: [i32], e: u64) -> i32 {
+    let many: i32 = 0
+    for n: u64 in 0..danger.CAT_N {
+        let c = danger.CATS + n * danger.CAT_W
+        if st[c + 9] == e.to_i32() && (st[c + 3] == danger.EATS || st[c + 3] == danger.HISSES || st[c + 3] == danger.COMES) { many += 1 }
+    }
+    many
+}
+
+/// Is a cat sitting right there? Then the food is not for dogs.
+fn guarded(st: [i32], e: u64) -> bool {
+    for n: u64 in 0..danger.CAT_N {
+        let c = danger.CATS + n * danger.CAT_W
+        if st[c + 9] == e.to_i32() && st[c + 3] != danger.RUNS && dist(st[c + 1] - st[e + 1], st[c + 2] - st[e + 2]) < 60 { return true }
+    }
+    false
+}
+
+fn put_dish(mut st: [i32], x: i32, y: i32) {
+    add(mut st, DISH, sim.clamp(x, 40, WW - 40), sim.clamp(y, TOP + 8, BOTTOM - 6), sim.roll(mut st, 3))
+    st[FED] = st[FED] + 1
+}
+
+/// Now and then the old lady with the handbag puts something down for them.
+fn feeding(mut st: [i32]) {
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + n * PROP_W
+        if st[e] == DISH || st[e] == SPLAT {
+            st[e + 5] = st[e + 5] + 1
+            if st[e] == DISH && st[e + 5] > 9000 && guests(st, e) == 0 && st[sim.ACT_E] != e.to_i32() { remove(mut st, e) }
+            if st[e] == SPLAT && st[e + 5] > SPLAT_LASTS { remove(mut st, e) }
+        }
+    }
+    if st[FEEDER] != 0 {
+        let e = st[FEEDER].to_u64()
+        st[FEED_T] = st[FEED_T] - 1
+        if st[e] != sim.PERSON || st[e + 3] != 0 || st[e + 5] != 0 {
+            // something came up
+            st[FEEDER] = 0
+            return
+        }
+        if st[FEED_T] == FEED_LEN / 2 { put_dish(mut st, st[e + 1] + 13, st[e + 2] - 9) }
+        if st[FEED_T] <= 0 { st[FEEDER] = 0 }
+        return
+    }
+    if st[sim.TICK] % 420 != 90 || count_of(st, DISH) >= DISH_MAX { return }
+    let from = sim.roll(mut st, PROP_N.to_i32()).to_u64()
+    for n: u64 in 0..PROP_N {
+        let e = PROPS + (n + from) % PROP_N * PROP_W
+        if st[e] == sim.PERSON && st[e + 4] % sim.FOLK % 4 == 0 && st[e + 3] == 0 && st[e + 5] == 0 && st[CHAT_E] != e.to_i32() {
+            let near = find_kind(st, DISH, st[e + 1], st[e + 2])
+            if near == 0 || dist(st[near + 1] - st[e + 1], st[near + 2] - st[e + 2]) > 220 {
+                st[FEEDER] = e.to_i32()
+                st[FEED_T] = FEED_LEN
+                return
+            }
+        }
+    }
+}
+
+/// The dog has eaten something that it should not have.
+fn upset(mut st: [i32], much: i32) {
+    if st[SQUIRTS] > 0 { return }
+    st[TUMMY] = st[TUMMY] + much
+    if st[TUMMY] >= 100 {
+        st[TUMMY] = 100
+        st[SQUIRTS] = 3
+        st[GURGLE] = 200
+    }
+}
+
+/// It gurgles, and then there is no holding it: three times, wherever the dog is.
+fn bowels(mut st: [i32]) {
+    if st[sim.ACT] != sim.POOP { st[RUNS_ON] = 0 }
+    if st[SQUIRTS] == 0 || st[RUNS_ON] == 1 { return }
+    if st[GURGLE] > 0 {
+        st[GURGLE] = st[GURGLE] - 1
+        return
+    }
+    let idle = st[sim.ACT] == 0 || st[sim.ACT] == sim.BARK || (st[sim.ACT] == sim.POOP && st[sim.ACT_T] < CIRCLE)
+    if !idle || st[sim.MODE] != 0 || st[HIDDEN] == 1 || st[HOP_T] > 0 || st[WET] == 1 || st[STUCK] > 0 || st[sim.Y] != 0 || st[danger.OUCH_T] > 0 { return }
+    st[sim.ACT] = sim.POOP
+    st[sim.ACT_T] = CIRCLE
+    st[sim.ACT_E] = 0
+    st[RUNS_ON] = 1
+}
+
+fn squirt(mut st: [i32]) -> u32 {
+    let ev: u32 = 0
+    st[sim.ACT_T] = st[sim.ACT_T] + 1
+    st[sim.LOOK] = 0
+    let t = st[sim.ACT_T] - CIRCLE
+    let bx = st[X] / 256 - 12 * st[FACE]
+    let by = st[Y] / 256 + 12 * st[FACE]
+    if t > 14 && t < 74 && t % 3 == 0 { burst(mut st, 2, bx, by, 13, 620, 260, 5) }
+    if t == 22 || t == 46 {
+        ev = sim.EV_PLOP | sim.EV_SPLAT | noise(mut st, 110)
+        mess(mut st, 4)
+    }
+    if t == 46 {
+        if count_of(st, SPLAT) < SPLAT_MAX { add(mut st, SPLAT, sim.clamp(bx - 4 * st[FACE], 30, WW - 30), sim.clamp(by + 4 * st[FACE], TOP + 4, BOTTOM - 4), sim.roll(mut st, 2)) }
+        trouble(mut st)
+        sim.points(mut st, 60)
+        st[sim.DIRT] = std.num.min(st[sim.DIRT] + 6, 100)
+        // nobody wants to have seen that
+        for n: u64 in 0..PROP_N {
+            let e = PROPS + n * PROP_W
+            if st[e] == sim.PERSON && st[e + 3] == 0 && st[e + 5] == 0 && dist(st[e + 1] - bx, st[e + 2] - by) < 90 {
+                st[e + 5] = 30
+                st[sim.N_SCARED] = st[sim.N_SCARED] + 1
+            }
+        }
+    }
+    if t >= SQUIRT_LEN {
+        st[sim.ACT] = 0
+        st[RUNS_ON] = 0
+        st[RUNNY] = st[RUNNY] + 1
+        st[SQUIRTS] = st[SQUIRTS] - 1
+        st[GURGLE] = 130 + sim.roll(mut st, 110)
+        if st[SQUIRTS] == 0 {
+            st[TUMMY] = 0
+            st[BELLY] = 0
+        }
+    }
+    ev
+}

@@ -393,6 +393,7 @@ fn picture(kind: i32, flag: i32, variant: i32) -> i32 {
         29 => if used { scenery.SMALL_BIN_B } else { scenery.SMALL_BIN },
         30 => if used { scenery.BAG_B } else { scenery.BAG },
         31 => scenery.BIT_CAN + variant,
+        32 => scenery.FOOD_PLATE + variant % 3,
         _ => -1,
     }
 }
@@ -835,6 +836,10 @@ fn upright(st: [i32], mut px: [u32], w: i32, e: u64, x: i32, y: i32) {
         let left = x - 6
         // the smallest of hints
         if town.fancied(st, e) && st[sim.TICK] % 100 < 60 { draw.heart(mut px, at(w, y), x, G - 74 - st[sim.TICK] % 100 / 12, false) }
+        if st[town.FEEDER] == e.to_i32() {
+            draw.feeds(mut px, at(w, y + 4), x, st[town.FEED_T])
+            return
+        }
         let calm = st[e + 5] == town.STANDS || st[e + 5] == town.STANDS - 1
         if st[e + 6] < 0 && calm {
             // face to face with her
@@ -1096,6 +1101,25 @@ fn hat(st: [i32], mut px: [u32], w: i32, x: i32, y: i32) {
     draw.oval(mut px, p, x + nod, y - 71, 2, 2, draw.rgb(0xffcf3f))
 }
 
+/// What a bad belly leaves. Flies like it.
+fn splat(mut px: [u32], w: i32, x: i32, y: i32, age: i32, look: i32) {
+    let p = draw.Pic { w, h: draw.TALL }
+    let wide = std.num.min(age / 2, 9)
+    draw.made_of(mut px, 1, 0)
+    let side: i32 = if look == 0 { 1 } else { -1 }
+    draw.oval(mut px, p, x, y, wide + 2, wide / 2 + 1, draw.rgb(0x3c2413))
+    draw.oval(mut px, p, x + side * 7, y + 2, wide * 2 / 3, wide / 3, draw.rgb(0x3c2413))
+    draw.oval(mut px, p, x, y, wide + 1, wide / 2, draw.rgb(0x7a5224))
+    draw.oval(mut px, p, x + side * 7, y + 2, wide * 2 / 3 - 1, wide / 3 - 1, draw.rgb(0x7a5224))
+    draw.oval(mut px, p, x - 2, y - 1, wide / 2, wide / 4, draw.rgb(0xa9793a))
+    draw.rect(mut px, p, x - side * 13, y + 1, 3, 2, draw.rgb(0x7a5224))
+    draw.rect(mut px, p, x + side * 16, y - 2, 2, 2, draw.rgb(0x7a5224))
+    for k: i32 in 0i32..3 {
+        let a = age * (3 + k) + k * 85
+        draw.rect(mut px, p, x + draw.wave(a + 64) * (9 + k * 3) / 256, y - 11 - k * 3 + draw.wave(a) * 4 / 256, 2, 2, draw.rgb(0x1d2f3a))
+    }
+}
+
 /// Round and round the head.
 fn stars(st: [i32], mut px: [u32], w: i32, x: i32, y: i32) {
     let p = draw.Pic { w, h: draw.TALL }
@@ -1161,8 +1185,8 @@ pub fn frame(st: [i32], mut px: [u32], w: i32) {
 
     // sort what is in view by depth; the dog, the owner and the other dog join as
     // 0, 1 and 2
-    let who: [i32; 230] = [0i32; 230]
-    let row: [i32; 230] = [0i32; 230]
+    let who: [i32; 240] = [0i32; 240]
+    let row: [i32; 240] = [0i32; 240]
     let n: i32 = 2
     let dx = st[town.X] / 256
     let dy = st[town.Y] / 256
@@ -1210,7 +1234,9 @@ pub fn frame(st: [i32], mut px: [u32], w: i32) {
                 skin_on_the_ground(st, mut px, w, e, x, y)
             } else if kind == town.HOLE {
                 hole(mut px, w, x, y, st[e + 3] != 0)
-            } else if kind == sim.MUD || kind == town.PICNIC {
+            } else if kind == town.SPLAT {
+                splat(mut px, w, x, y, st[e + 5], st[e + 4])
+            } else if kind == sim.MUD || kind == town.PICNIC || kind == town.DISH {
                 show(mut px, w, picture(kind, st[e + 3], st[e + 4]), x, y, false)
             } else {
                 let k = n.to_u64()

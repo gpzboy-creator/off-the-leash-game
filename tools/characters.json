@@ -26,7 +26,7 @@
   {"id": "drawn", "kind": "dog", "name": "מצויר", "skin": 2, "in_game": false, "by_code": ["everything"]},
   {"id": "grandma", "kind": "person", "name": "סבתא", "in_game": true, "clean": ["ffffff", "080830"], "views": {"se": 0, "ne": 2}},
   {"id": "boss", "kind": "person", "name": "איש עסקים", "in_game": true, "clean": ["ffffff", "080830"], "views": {"se": 1, "ne": 3}},
-  {"id": "tourist", "kind": "person", "name": "תייר", "in_game": true, "clean": ["ffffff", "080830"], "views": {"se": 0, "ne": 3}},
+  {"id": "tourist", "kind": "person", "name": "תייר", "in_game": true, "clean": ["ffffff", "080830"], "views": {"se": 1, "ne": 3}},
   {"id": "jogger", "kind": "person", "name": "רצה", "in_game": true, "clean": ["ffffff", "080830"], "views": {"se": 0, "ne": 2}}
  ]
 }

@@ -150,8 +150,9 @@ fn trip_over(mut st: [i32]) -> u32 {
     for n: u64 in 0..PROP_N {
         let h = PROPS + n * PROP_W
         if (st[h] == SKIN_OF || st[h] == BONE_AT) && st[h + 5] > 0 { st[h + 5] = st[h + 5] - 1 }
-        if (st[h] == HOLE || (st[h] == SKIN_OF && st[h + 5] == 0)) && st[h + 3] == 0 {
-            let slippery = st[h] == SKIN_OF
+        if (st[h] == HOLE || (st[h] == SKIN_OF && st[h + 5] == 0) || st[h] == SPLAT) && st[h + 3] == 0 {
+            let slippery = st[h] == SKIN_OF || st[h] == SPLAT
+            let yellow = st[h] == SKIN_OF
             let x = st[h + 1]
             let y = st[h + 2]
             if st[FALL_T] == 0 && st[HAT] != 1 && st[CALM] == 0 && st[STRIDE] == 1 && dist(st[OX] / 256 - x, st[OY] / 256 - y) < 11 {
@@ -165,8 +166,9 @@ fn trip_over(mut st: [i32]) -> u32 {
                     st[SLACK_T] = 0
                     st[PILE] = 0
                 }
-                if slippery { remove(mut st, h) } else { st[OMUD] = std.num.min(st[OMUD] + 40, 100) }
-                burst(mut st, 7, x, y, 8, 700, 300, if slippery { 1 } else { 5 })
+                if slippery { remove(mut st, h) }
+                if !yellow { st[OMUD] = std.num.min(st[OMUD] + 40, 100) }
+                burst(mut st, 7, x, y, 8, 700, 300, if yellow { 1 } else { 5 })
                 trouble(mut st)
                 mess(mut st, 6)
                 sim.points(mut st, 80)

@@ -687,7 +687,7 @@ fn fence(mut st: [i32]) {
 /// what she felt, the other dog forgets a little.
 pub fn on_the_leash_again(mut st: [i32]) {
     for t: u64 in [sim.MODE, sim.Y, sim.VY, sim.FLIP, sim.STUN, sim.SAFE, sim.SQUASH, sim.ACT, sim.ACT_T, sim.OWNER_T, sim.WANT, sim.CAUGHT_T, sim.POP_T, sim.LOOK] { st[t] = 0 }
-    for t: u64 in [TENSION, LEAN, STOP, POOPS, PEED, PICKED, BEND_T, LOOSE_T, STRIDE, FRAY, CARRY, TOSS_T, BINNED, COFFEE, COFFEE_T, ANCHOR, TOWED, DRAGGED, TOW_T, FALL_T, FLOOR, PILE, CALM, CHAT_T, WIND, ALERT, OMODE, VX, VY, HIDDEN, HOP_T, PUSH, LOST, LOOP, DAZED, FLY_T, KNOCKS, KNOCK_N, KNOCK_CD, LET_GO] { st[t] = 0 }
+    for t: u64 in [TENSION, LEAN, STOP, POOPS, PEED, PICKED, BEND_T, LOOSE_T, STRIDE, FRAY, CARRY, TOSS_T, BINNED, COFFEE, COFFEE_T, ANCHOR, TOWED, DRAGGED, TOW_T, FALL_T, FLOOR, PILE, CALM, CHAT_T, WIND, ALERT, OMODE, VX, VY, HIDDEN, HOP_T, PUSH, LOST, LOOP, DAZED, FLY_T, KNOCKS, KNOCK_N, KNOCK_CD, LET_GO, RUNS_ON, FEEDER] { st[t] = 0 }
     let _ = hat_off(mut st)
     st[danger.LIVES] = danger.HEARTS
     st[danger.SHIELD] = 0

@@ -33,7 +33,7 @@ pub fn depth(st: [i32], e: i32) -> i32 {
     }
     if st[k] == 0 { return -1 }
     if k >= danger.CARS { return danger.lane(st[k + 3]) + st[k + 1] / 256 }
-    if k >= danger.CATS { return st[k + 1] + st[k + 2] }
+    if k < danger.LIVES { return st[k + 1] + st[k + 2] }
     (st[k + 1] + st[k + 2]) / 256
 }
 
@@ -41,7 +41,7 @@ pub fn depth(st: [i32], e: i32) -> i32 {
 pub const KIDS: u64 = 9180
 
 /// Everything that `paint` can draw.
-pub const ALL: [i32; 11] = [9080, 9100, 9110, 9120, 9130, 9140, 9146, 9152, 9158, 9180, 9181]
+pub const ALL: [i32; 14] = [9080, 8940, 8952, 8964, 8976, 8988, 9000, 9012, 9140, 9146, 9152, 9158, 9180, 9181]
 
 pub fn paint(st: [i32], mut px: [u32], w: i32, e: i32) {
     let k = e.to_u64()
@@ -58,7 +58,7 @@ pub fn paint(st: [i32], mut px: [u32], w: i32, e: i32) {
         let bob: i32 = if st[k + 2] > 300 && t / 4 % 5 == 0 { 1 } else { 0 }
         show(mut px, w, (st[k] - 1) * 2 + (if st[k + 3] > 0 { 0 } else { 1 }), x, y - bob, false)
         if st[k + 4] > 40 { noise(mut px, w, x, y - 46, t) }
-    } else if k >= danger.CATS {
+    } else if k < danger.LIVES {
         cat(st, mut px, w, k)
     } else {
         warden(st, mut px, w, k)
@@ -90,10 +90,16 @@ fn cat(st: [i32], mut px: [u32], w: i32, c: u64) {
         1 => 9 + sim.clamp(t * 9 / danger.SWIPE_LEN, 0, 8),
         2 => 19 + t / 3 % 8,
         3 => 0,
-        _ => if t / 110 % 3 == 0 { t / 9 % 9 } else { 0 },
+        // trotting to its dinner
+        4 => 19 + t / 5 % 8,
+        // down, a few bites, a look around
+        5 => 27 + (if t < 24 { t / 6 } else if (t + c.to_i32() * 7) % 200 < 22 { 3 } else { 4 + t / 8 % 5 }),
+        // it sits, and washes now and then
+        _ => if t < 36 { t / 9 } else if (t / 90 + c.to_i32()) % 3 == 0 { 4 + t / 9 % 5 } else { 3 },
     }
     let hop: i32 = if st[c + 3] == danger.RUNS { sim.abs(draw.wave(t * 11)) / 50 } else { 0 }
-    show(mut px, w, lively.CAT + f, x, y + 2 - hop, st[c + 5] < 0)
+    let coat = ((c - danger.CATS) / danger.CAT_W).to_i32() % 4
+    show(mut px, w, lively.CAT + coat * 36 + f, x, y + 2 - hop, st[c + 5] < 0)
     if st[c + 3] == danger.HISSES {
         draw.made_of(mut px, 31, 0)
         // three quick claws in the air
@@ -101,7 +107,7 @@ fn cat(st: [i32], mut px: [u32], w: i32, c: u64) {
         if u >= 0 && u < 12 {
             let p = draw.Pic { w, h: draw.TALL }
             for k: i32 in 0i32..3 {
-                for i: i32 in 0i32..std.num.min(u * 3, 14) { draw.rect(mut px, p, x + st[c + 5] * (14 + k * 5 + i / 3), y - 22 + k * 2 + i, 2, 2, draw.rgb(0xffffff)) }
+                for i: i32 in 0i32..std.num.min(u * 3, 14) { draw.rect(mut px, p, x + st[c + 5] * (14 + k * 5 + i / 3), y - 20 + k * 2 + i, 2, 2, draw.rgb(0xffffff)) }
             }
         } else if u < 0 && t / 4 % 2 == 0 { noise(mut px, w, x, y - 31, t) }
     }

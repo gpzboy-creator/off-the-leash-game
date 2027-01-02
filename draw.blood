@@ -3,7 +3,7 @@
 namespace draw
 
 pub const H: i32 = 224           // rows of the chase and of the ending
-pub const TALL: i32 = 600        // rows of the neighborhood, for a phone held upright
+pub const TALL: i32 = 800        // rows of the neighborhood, for a phone held upright
 pub const GROUND: i32 = 182      // first row of the pavement
 const S: i32 = 64            // side of the scratch square for a character
 const INK: u32 = 0xff32_1f1d
@@ -25,7 +25,7 @@ pub fn rgb(c: u32) -> u32 {
 /// Behind the picture lies a second one, for the lights of the page. It says for each
 /// pixel what it is made of (bits 16 to 23), on which row it stands, and above bit 24
 /// what is painted over the ground. A picture without room for it goes without.
-pub const AREA: u64 = 360000
+pub const AREA: u64 = 608000
 
 pub fn made_of(mut px: [u32], stuff: i32, foot: i32) {
     if px.len() > AREA * 2 { px[AREA * 2] = (stuff.to_u32() << 16) | (sim.clamp(foot + 1024, 0, 65535)).to_u32() }
@@ -948,6 +948,12 @@ pub fn stranger(mut px: [u32], p: Pic, x: i32, f: i32, who: i32) {
 /// The light table from the cafe, with its foot at x, y. `f`: 0 to 7 it wobbles, 8 to
 /// 15 it tumbles along.
 pub fn table(mut px: [u32], p: Pic, x: i32, y: i32, f: i32) { actor(mut px, p, cast.TABLE + f, 66, x, y, false) }
+
+/// The old lady puts down a plate; `left` frames to go.
+pub fn feeds(mut px: [u32], p: Pic, x: i32, left: i32) {
+    shade(mut px, p, x, GROUND + 5, 12, 2)
+    actor(mut px, p, cast.FEED + sim.clamp((town.FEED_LEN - left) * 9 / town.FEED_LEN, 0, 8), 69, x, GROUND + 5, false)
+}
 
 /// A passer-by with the feet at x + 6, one of cast.PEOPLE. `flag` counts from when mud hit,
 /// `fright` counts down after a scare, `back` is seen walking away.

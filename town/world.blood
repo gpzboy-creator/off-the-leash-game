@@ -152,7 +152,7 @@ fn use_of(kind: i32) -> i32 {
         4 => sim.EAT,
         9 => sim.WALLOW,
         12 => sim.DIG,
-        13 | 29 | 30 | 31 => sim.STEAL,
+        13 | 29 | 30 | 31 | 32 => sim.STEAL,
         _ => 0,
     }
 }
@@ -266,7 +266,7 @@ pub fn face(mut st: [i32], sx: i32, sy: i32) {
 }
 
 /// Everywhere a slot of a thing is kept for later.
-const POINTERS: [u64; 10] = [TARGET, SPOT, LAST, LOOP, ANCHOR, MATE, CRASH_E, CHAT_E, PAIRS + 6, PAIRS + PAIR_W + 6]
+const POINTERS: [u64; 11] = [FEEDER, TARGET, SPOT, LAST, LOOP, ANCHOR, MATE, CRASH_E, CHAT_E, PAIRS + 6, PAIRS + PAIR_W + 6]
 
 /// The only way to take a thing off the map: whoever pointed at it lets go of it. The
 /// next thing that is added may well get the same slot.

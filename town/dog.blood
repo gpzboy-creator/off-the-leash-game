@@ -22,7 +22,7 @@ fn context(mut st: [i32]) {
             let use = use_of(kind)
             // the small things only when there is nothing better
             let d = if kind == SCRAP { d + 14 } else { d }
-            if use != 0 && d < best && !(use == sim.WALLOW && st[sim.DIRT] >= 80) {
+            if use != 0 && d < best && !(kind == DISH && guarded(st, e)) && !(use == sim.WALLOW && st[sim.DIRT] >= 80) {
                 best = d
                 target = e.to_i32()
                 what = use
@@ -271,6 +271,7 @@ fn shower(mut st: [i32]) -> u32 {
 fn mischief(mut st: [i32], held: bool) -> u32 {
     let act = st[sim.ACT]
     if act == sim.BARK || act == sim.SHAKE { return noisy(mut st, act) }
+    if act == sim.POOP && st[RUNS_ON] == 1 { return squirt(mut st) }
     if act == sim.POOP { return squat(mut st, held) }
     if act == sim.BURY { return bury(mut st) }
     if act == sim.DIG && st[sim.ACT_E] == 0 { return dig_hole(mut st) }
@@ -519,6 +520,7 @@ fn pays_off(mut st: [i32], act: i32, e: u64) -> u32 {
         st[PEED] = st[PEED] + 1
         st[danger.BLADDER] = std.num.max(st[danger.BLADDER] - danger.MARK_COST, 0)
     }
+    if act == sim.EAT { upset(mut st, 45) }
     if act == sim.EAT || act == sim.STEAL { st[BELLY] = std.num.min(st[BELLY] + 1, 2) }
     if act == sim.PEE {
         ev = ev | claim(mut st, e, 1)
@@ -554,7 +556,7 @@ fn at_a_thing(mut st: [i32], act: i32, held: bool) -> u32 {
         -46
     } else if act == sim.PEE {
         wide(st[e])
-    } else if st[e] == SCRAP || st[e] == BASKET || st[e] == BAG {
+    } else if st[e] == SCRAP || st[e] == BASKET || st[e] == BAG || st[e] == DISH {
         -20
     } else {
         stand(act)
@@ -603,9 +605,9 @@ fn at_a_thing(mut st: [i32], act: i32, held: bool) -> u32 {
         ev = keeps_at_it(mut st, act, e)
     }
     // once it is down it is down: letting go only ends the meal
-    let small = act == sim.STEAL && (st[e] == SCRAP || st[e] == BASKET || st[e] == BAG)
-    if small && st[e] != SCRAP && t % 8 == 0 { burst(mut st, 3, x - 8 * st[FACE], y + 8 * st[FACE], 10, 800, 420, 5 + t / 8 % 4) }
-    if small && t >= (if st[e] == BAG { TEAR_LEN } else if st[e] == BASKET { RAID_TIP } else { SNACK_LEN }) { return ev | garbage(mut st, e) }
+    let small = act == sim.STEAL && (st[e] == SCRAP || st[e] == BASKET || st[e] == BAG || st[e] == DISH)
+    if small && st[e] != SCRAP && st[e] != DISH && t % 8 == 0 { burst(mut st, 3, x - 8 * st[FACE], y + 8 * st[FACE], 10, 800, 420, 5 + t / 8 % 4) }
+    if small && t >= (if st[e] == BAG { TEAR_LEN } else if st[e] == BASKET { RAID_TIP } else if st[e] == DISH { DISH_LEN } else { SNACK_LEN }) { return ev | garbage(mut st, e) }
     if (t >= length_of(act) && !small) || (fallen && !held && t > RAID_OUT + 6) {
         ev = ev | pays_off(mut st, act, e)
     } else if act == sim.DIG && !held && t > 30 {

@@ -88,6 +88,10 @@ pub fn enter(mut st: [i32]) {
     scatter(mut st, sim.POTS, pots, 8)
     scatter(mut st, PICNIC, picnics, 3)
     scatter(mut st, sim.HYDRANT, hydrants, 5)
+    // somebody has been here before
+    let plates: [i32; 12] = [590, 268, 360, 352, 850, 590, 650, 600, 1210, 560, 140, 300]
+    let some = sim.roll(mut st, 6)
+    for k: i32 in [some, (some + 3) % 6] { put_dish(mut st, plates[(k * 2).to_u64()], plates[(k * 2 + 1).to_u64()]) }
 
     let i: i32 = 0
     while i < 11 {
@@ -136,7 +140,7 @@ fn live(mut st: [i32]) -> u32 {
             if st[e + 3] == 0 && st[e + 5] == 0 && (t + n.to_i32() * 53) % 400 == 0 && sim.roll(mut st, 2) == 0 { throw(mut st, e) }
             if st[e + 3] > 0 {
                 st[e + 3] = st[e + 3] + 1
-            } else if st[e + 5] == 0 && !held && st[MATE] != e.to_i32() && (t + n.to_i32() * 3) % 4 == 0 {
+            } else if st[e + 5] == 0 && !held && st[MATE] != e.to_i32() && st[FEEDER] != e.to_i32() && (t + n.to_i32() * 3) % 4 == 0 {
                 if st[e + 6] == 0 || sim.roll(mut st, 260) == 0 {
                     st[e + 6] = if sim.roll(mut st, 2) == 0 { 1 } else { -1 }
                 }
@@ -160,6 +164,7 @@ fn live(mut st: [i32]) -> u32 {
             if st[e + 3] > 110 { remove(mut st, e) }
         }
     }
+    feeding(mut st)
     ev = ev | throws(mut st)
     for n: u64 in 0..FX_N {
         let e = FX + n * 4
@@ -182,7 +187,7 @@ fn live(mut st: [i32]) -> u32 {
 }
 
 fn camera(mut st: [i32], rate: i32) {
-    let w = sim.clamp(st[VIEW_W], 200, 600)
+    let w = sim.clamp(st[VIEW_W], 200, 760)
     let h = view_h(st)
     // on the walk both of them stay in view
     let tied = st[LEASH] == 1
@@ -293,10 +298,11 @@ pub fn step(mut st: [i32], input: u32) -> u32 {
         st[VX] = 0
         st[VY] = 0
         // a firm push on the stick walks away
-        if !held && dist(sx, sy) > 70 && st[sim.ACT_T] > 0 && !(st[sim.ACT] == sim.EAT && st[sim.ACT_T] >= RAID_TIP) { st[sim.ACT] = 0 }
+        if !held && dist(sx, sy) > 70 && st[sim.ACT_T] > 0 && st[RUNS_ON] == 0 && !(st[sim.ACT] == sim.EAT && st[sim.ACT_T] >= RAID_TIP) { st[sim.ACT] = 0 }
     } else {
         ev = ev | walk(mut st, sx, sy)
     }
+    bowels(mut st)
     if st[sim.ACT] != 0 { ev = ev | mischief(mut st, held) }
     // the foam from the house wears off, in the pond at once
     if st[FOAMY] > 0 && (st[WET] == 1 || st[sim.TICK] % 90 == 0) { st[FOAMY] = st[FOAMY] - 1 }

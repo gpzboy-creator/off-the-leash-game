@@ -2,7 +2,7 @@
 // node tools/golden.mjs [file.wasm]  -  the same numbers mean the same game.
 import fs from 'fs';import {createHash} from 'crypto';
 const mod=new WebAssembly.Module(fs.readFileSync(process.argv[2]||new URL('../leash.wasm',import.meta.url)));
-const N=11200,L=720008;
+const N=11200,L=1216008;
 for(const [name,start] of [['town','leash_init'],['house','leash_home'],['walk','walk']]){const h=createHash('sha256');let steps=0;
   for(let sd=1;sd<=10;sd++){const e=new WebAssembly.Instance(mod).exports;e.__wasm_call_ctors?.();const S=e.blood_alloc(N*4,16)>>>0,P=e.blood_alloc(L*4,16)>>>0,st=()=>new Int32Array(e.memory.buffer,S,N);
     st()[3146]=400;if(start==='walk'){e.leash_home(S,N,sd*31,300);e.leash_walk(S,N,sd*77)}else e[start](S,N,sd*977,300);st()[40]=sd%2*3;let r=sd*7919;const rnd=()=>r=(r*1103515245+12345)&0x7fffffff;let key=0;
