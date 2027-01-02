@@ -7,7 +7,7 @@ namespace town
 pub fn view_h(st: [i32]) -> i32 { if st[VIEW_H] == 0 { draw.H } else { sim.clamp(st[VIEW_H], draw.H, draw.TALL) } }
 
 pub fn screen_x(st: [i32], x: i32, y: i32) -> i32 { (x - y + ORIGIN_X * 256 - st[CAMX]) / 256 }
-pub fn screen_y(st: [i32], x: i32, y: i32) -> i32 { ((x + y) / 2 + ORIGIN_Y * 256 - st[CAMY]) / 256 }
+pub fn screen_y(st: [i32], x: i32, y: i32) -> i32 { ((x + y) / 2 + ORIGIN_Y * 256 - st[CAMY]) / 256 - raised(st, x / 256, y / 256) }
 
 /// Frames that a mischief takes, 0 for those that are over at once.
 pub fn length_of(act: i32) -> i32 {
@@ -52,9 +52,6 @@ fn angle(dx: i32, dy: i32) -> i32 {
     (if dx >= 0 { if dy >= 0 { r } else { 256 - r } } else { if dy >= 0 { 128 - r } else { 128 + r } }) % 256
 }
 
-/// The gravel paths: along the middle, down the boulevard, and to the cafe's door.
-pub fn on_path(x: i32, y: i32) -> bool { (y >= 400 && y < 448) || (x >= 464 && x < 512) }
-
 pub fn at_cafe(x: i32, y: i32) -> bool { x >= 1104 && x < 1360 && y >= 176 && y < 384 }
 
 pub fn at_play(x: i32, y: i32) -> bool { x >= 80 && x < 400 && y >= 480 && y < 672 }
@@ -63,13 +60,13 @@ pub fn on_street(x: i32) -> bool { x >= STREET_A && x < STREET_B }
 
 /// Stone, tiles and tar: nothing to pile up.
 pub fn hard(x: i32, y: i32) -> bool {
-    y < 160 || y >= 704 || x < 32 || x >= 1376 || (x >= STREET_A - 32 && x < STREET_B + 32) || at_cafe(x, y) || dist(x - PLAZA_X, y - PLAZA_Y) < 78
+    y < 160 || y >= 704 || x < 32 || x >= 1376 || (x >= STREET_A - 32 && x < STREET_B + 32) || at_cafe(x, y)
 }
 
 /// The playground, the paths and the rim of the pond.
 pub fn sandy(x: i32, y: i32) -> bool {
     if hard(x, y) { return false }
-    on_path(x, y) || at_play(x, y) || (sim.abs(x - POND_X) < 128 && sim.abs(y - POND_Y) < 96)
+    on_path(x, y) || at_play(x, y)
 }
 
 /// Where a well-behaved dog goes: on the grass.
@@ -109,7 +106,7 @@ fn petal(variant: i32, k: i32) -> i32 {
 
 /// Grass or sand, where a dog can dig. The same map as `street.tile_at`.
 pub fn soft(x: i32, y: i32) -> bool {
-    !hard(x, y) && !on_path(x, y) && dist(x - PLAZA_X, y - PLAZA_Y) > 80 && !in_pond(x, y)
+    !hard(x, y) && !on_path(x, y) && !in_pond(x, y)
 }
 
 pub fn burst(mut st: [i32], count: i32, x: i32, y: i32, z: i32, spread: i32, lift: i32, color: i32) {
@@ -121,7 +118,7 @@ pub fn burst(mut st: [i32], count: i32, x: i32, y: i32, z: i32, spread: i32, lif
             st[b] = 18 + sim.roll(mut st, 18)
             // specks live in the picture, not on the map
             st[b + 1] = (x - y + ORIGIN_X) * 256
-            st[b + 2] = (x + y) / 2 + ORIGIN_Y
+            st[b + 2] = (x + y) / 2 + ORIGIN_Y - raised(st, x, y)
             st[b + 3] = z * 256
             st[b + 4] = sim.roll(mut st, spread * 2) - spread
             st[b + 5] = lift + sim.roll(mut st, 400)
@@ -141,7 +138,7 @@ pub fn splash_up(mut st: [i32], kind: i32, x: i32, y: i32, z: i32) {
     st[best] = kind + 1
     st[best + 1] = 0
     st[best + 2] = x - y + ORIGIN_X
-    st[best + 3] = (x + y) / 2 + ORIGIN_Y - z
+    st[best + 3] = (x + y) / 2 + ORIGIN_Y - z - raised(st, x, y)
 }
 
 pub fn dist(dx: i32, dy: i32) -> i32 { std.u32.isqrt((dx * dx + dy * dy).to_u32()).to_i32() }
@@ -161,12 +158,11 @@ fn use_of(kind: i32) -> i32 {
 /// smells of nothing. A leg of a trouser will do as well, but closes no area.
 fn wide(kind: i32) -> i32 {
     match kind {
-        1 | 11 | 15 => 26,
+        1 | 11 | 15 | 34 => 26,
         2 => 34,
         14 => 42,
         16 => 44,
         20 => 60,
-        17 => 74,
         21 => 56,
         _ => 0,
     }
@@ -208,6 +204,7 @@ fn noise(mut st: [i32], reach: i32) -> u32 {
 /// More chaos: a fifth of what impresses her. The land is worth 55, the bones 25.
 pub fn mess(mut st: [i32], by: i32) {
     st[CHAOS] = std.num.min(st[CHAOS] + by, 999)
+    if st[LEASH] == 0 { st[WILD] = st[WILD] + by }
 }
 
 /// Mischief done: the multiplier goes up, at most once in half a second.
@@ -225,6 +222,7 @@ pub fn free(st: [i32], x: i32, y: i32) -> bool {
         let kind = st[e]
         let rx: i32 = match kind {
             1 => 12,
+            34 => 7,
             2 => 12,
             4 => 15,
             29 => 9,

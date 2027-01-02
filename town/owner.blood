@@ -98,6 +98,8 @@ pub fn stroll(mut st: [i32], gx: i32, gy: i32, pace: i32) {
     let vx = gx * pace / far
     let vy = gy * pace / far
     st[STRIDE] = 1
+    // nobody goes swimming with their shoes on, but whoever is in has to get out
+    let dry = !in_pond(st[OX] / 256, st[OY] / 256)
     if free(st, st[OX] / 256, st[OY] / 256) {
         // she keeps to the side she chose, or she would rock in front of the thing for good
         let side: i32 = if st[DODGE] < 0 { -1 } else { 1 }
@@ -108,7 +110,7 @@ pub fn stroll(mut st: [i32], gx: i32, gy: i32, pace: i32) {
             let s = draw.wave(a)
             let wx = (vx * c - vy * s) / 256
             let wy = (vy * c + vx * s) / 256
-            if free(st, (st[OX] + wx * 5) / 256, (st[OY] + wy * 5) / 256) {
+            if free(st, (st[OX] + wx * 5) / 256, (st[OY] + wy * 5) / 256) && !(dry && in_pond((st[OX] + wx * 5) / 256, (st[OY] + wy * 5) / 256)) {
                 st[OX] = st[OX] + wx
                 st[OY] = st[OY] + wy
                 if turn_by > 0 && st[DODGE] == 0 { st[DODGE] = 90 * side }
@@ -234,7 +236,7 @@ pub fn turn(mut st: [i32], dx: i32, dy: i32, rate: i32) {
 fn look_at_dog(mut st: [i32], rate: i32) { turn(mut st, (st[X] - st[OX]) / 256, (st[Y] - st[OY]) / 256, rate) }
 
 fn next_stop(mut st: [i32]) {
-    let stops: [i32; 20] = [120, 155, 500, 155, 860, 155, 400, 424, 220, 424, 760, 424, 200, 716, 560, 716, 880, 716, 1180, 410]
+    let stops: [i32; 20] = [120, 155, 540, 250, 860, 155, 388, 340, 220, 424, 800, 420, 200, 716, 540, 600, 850, 560, 1180, 410]
     let k = (sim.roll(mut st, 10) * 2).to_u64()
     st[OMODE] = 0
     st[OTX] = stops[k]

@@ -229,18 +229,19 @@ pub const ORIGIN_Y: i32 = 150
 const PIC_W: i32 = 2380
 const PIC_H: i32 = 1306
 
-/// Where things are, in zones: the boulevard and the fountain in the middle, the pond
-/// behind on the right, the playground in front on the left, a grove in front on the
-/// right, and the cafe on the other side of the street.
-pub const PLAZA_X: i32 = 488
-pub const PLAZA_Y: i32 = 424
+/// Where things are: see `map.blood`. The lake in the middle, the playground in front on
+/// the left, hills around, and the cafe on the other side of the street.
+// the fountain, in the middle of the lake, and where the way from west to east runs
+pub const PLAZA_X: i32 = 540
+pub const PLAZA_Y: i32 = 400
+pub const GATE_Y: i32 = 424
 pub const STREET_A: i32 = 960   // the street through the park, curb to curb
 pub const STREET_B: i32 = 1056
 
-pub const POND_X: i32 = 730
-pub const POND_Y: i32 = 276
-const POND_RX: i32 = 104
-const POND_RY: i32 = 76
+pub const POND_X: i32 = 540
+pub const POND_Y: i32 = 400
+pub const POND_RX: i32 = 128
+pub const POND_RY: i32 = 92
 
 const TOP: i32 = 128
 const BOTTOM: i32 = 740

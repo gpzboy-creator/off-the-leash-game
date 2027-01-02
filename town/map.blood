@@ -1,0 +1,178 @@
+/// The plan of the park, the way a town would lay it out: a lake in the middle with the
+/// fountain in it, a walk around the lake, a gate on every side, and two winding ways
+/// that lead from gate to gate past the hills. Every way is part of a round, so that
+/// whoever is chased always has somewhere to run.
+namespace town
+
+/// The way around the lake, in parts of 1000 of its radius, squared.
+pub const WALK_OUT: i32 = 1850
+pub const WAY_W: i32 = 17       // px, half of a path
+
+pub const LIFT: u64 = 9043      // how high the dog stands, for the page
+
+/// Pieces of paths: from x, y to x, y.
+const WAY_N: u64 = 29
+const WAYS: [i32; 116] = [
+    540, 150, 540, 300,     // the north gate, under the arch
+    540, 510, 540, 710,     // south
+    20, 424, 130, 430, 130, 430, 250, 412, 250, 412, 370, 410, // west
+    700, 410, 800, 420, 800, 420, 940, 424, // east, to the crossing
+    540, 236, 450, 218, 450, 218, 350, 226, 350, 226, 240, 218, 240, 218, 170, 262, 170, 262, 148, 340, 148, 340, 150, 428, // around the hill in the northwest
+    540, 236, 630, 216, 630, 216, 740, 222, 740, 222, 850, 250, 850, 250, 880, 330, 880, 330, 870, 422, // and in the northeast
+    870, 422, 868, 520, 868, 520, 820, 610, 820, 610, 700, 652, 700, 652, 540, 648, // the southeast
+    540, 620, 460, 606, 460, 606, 390, 590, // to the playground, and out of it to the west
+    150, 428, 160, 490,
+    1070, 424, 1390, 424,   // over the street, along the cafe
+    1250, 424, 1284, 510, 1284, 510, 1250, 610, 1250, 610, 1180, 710
+]
+
+/// Hills: x, y, radius, height in px.
+pub const HILL_N: u64 = 5
+const HILLS: [i32; 20] = [262, 322, 104, 31, 790, 322, 94, 27, 730, 542, 104, 31, 1162, 560, 92, 27, 62, 262, 72, 18]
+
+/// How high the ground is, px in the picture.
+pub fn height(x: i32, y: i32) -> i32 {
+    let h: i32 = 0
+    for n: u64 in 0..HILL_N {
+        let dx = x - HILLS[n * 4]
+        let dy = y - HILLS[n * 4 + 1]
+        let r = HILLS[n * 4 + 2]
+        if sim.abs(dx) < r && sim.abs(dy) < r {
+            let d = dx * dx + dy * dy
+            if d < r * r {
+                let t = 256 - d * 256 / (r * r)
+                h += HILLS[n * 4 + 3] * t / 256 * t / 256
+            }
+        }
+    }
+    h
+}
+
+/// The same for a scene: the house has a flat floor.
+pub fn raised(st: [i32], x: i32, y: i32) -> i32 { if st[sim.SCENE] == game.HOME { 0 } else { height(x, y) } }
+
+/// The hill whose slope could be seen at a spot, or -1. They stand apart.
+pub fn hill_at(x: i32, y: i32) -> i32 {
+    for n: u64 in 0..HILL_N {
+        let r = HILLS[n * 4 + 2] + 30
+        if sim.abs(x - HILLS[n * 4]) < r && sim.abs(y - HILLS[n * 4 + 1]) < r { return n.to_i32() }
+    }
+    -1
+}
+
+pub fn height_on(hill: i32, x: i32, y: i32) -> i32 {
+    let n = hill.to_u64()
+    let dx = x - HILLS[n * 4]
+    let dy = y - HILLS[n * 4 + 1]
+    let r = HILLS[n * 4 + 2]
+    let d = dx * dx + dy * dy
+    if d >= r * r { return 0 }
+    let t = 256 - d * 256 / (r * r)
+    HILLS[n * 4 + 3] * t / 256 * t / 256
+}
+
+/// How much light falls on a spot of it: the sun stands in the upper left.
+pub fn light_on(hill: i32, x: i32, y: i32) -> i32 {
+    let n = hill.to_u64()
+    let dx = x - HILLS[n * 4]
+    let dy = y - HILLS[n * 4 + 1]
+    let r = HILLS[n * 4 + 2]
+    let d = dx * dx + dy * dy
+    if d >= r * r { return 0 }
+    let t = 256 - d * 256 / (r * r)
+    0 - (dx * 6 + dy) * HILLS[n * 4 + 3] / 8 * t / (r * 9)
+}
+
+/// In the picture without hills: how much lower the spot was that the hills have raised
+/// to `a` (x - y) and `b` ((x + y) / 2).
+pub fn sunk(a: i32, b: i32) -> i32 {
+    sunk_on(hill_at(b + a / 2, b - a / 2), a, b)
+}
+
+pub fn sunk_on(hill: i32, a: i32, b: i32) -> i32 { sunk_from(hill, a, b, 0, 6) }
+
+/// It comes closer with every try; a guess from next to it saves most of them.
+pub fn sunk_from(hill: i32, a: i32, b: i32, guess: i32, tries: u64) -> i32 {
+    if hill < 0 { return 0 }
+    let h = guess
+    for _n: u64 in 0..tries { h = height_on(hill, b + h + a / 2, b + h - a / 2) }
+    h
+}
+
+/// How steep it is at a spot: 256 times the rise along x and along y.
+fn slope(x: i32, y: i32) -> (i32, i32) {
+    if hill_at(x, y) < 0 { return (0, 0) }
+    ((height(x + 6, y) - height(x - 6, y)) * 256 / 12, (height(x, y + 6) - height(x, y - 6)) * 256 / 12)
+}
+
+/// How far in a spot is, in parts of 1000 of the lake's radius, squared.
+pub fn lake(x: i32, y: i32) -> i32 {
+    let dx = x - POND_X
+    let dy = y - POND_Y
+    if sim.abs(dx) > 400 || sim.abs(dy) > 400 { return 99999 }
+    dx * dx * 1000 / (POND_RX * POND_RX) + dy * dy * 1000 / (POND_RY * POND_RY)
+}
+
+/// The distance to the nearest path, squared, as far as `reach`; 9999 beyond.
+pub fn to_way(x: i32, y: i32, reach: i32) -> i32 {
+    let best: i32 = 9999
+    for n: u64 in 0..WAY_N {
+        let ax = WAYS[n * 4]
+        let ay = WAYS[n * 4 + 1]
+        let bx = WAYS[n * 4 + 2]
+        let by = WAYS[n * 4 + 3]
+        let inside = x > std.num.min(ax, bx) - reach && x < std.num.max(ax, bx) + reach && y > std.num.min(ay, by) - reach && y < std.num.max(ay, by) + reach
+        if inside {
+            let ux = bx - ax
+            let uy = by - ay
+            let along = sim.clamp(((x - ax) * ux + (y - ay) * uy) * 64 / (ux * ux + uy * uy), 0, 64)
+            let dx = x - ax - ux * along / 64
+            let dy = y - ay - uy * along / 64
+            best = std.num.min(best, dx * dx + dy * dy)
+        }
+    }
+    best
+}
+
+/// The same for one piece only, or 9999 for none (-1).
+pub fn to_piece(piece: i32, x: i32, y: i32) -> i32 {
+    if piece < 0 { return 9999 }
+    let n = piece.to_u64() * 4
+    let ax = WAYS[n]
+    let ay = WAYS[n + 1]
+    let ux = WAYS[n + 2] - ax
+    let uy = WAYS[n + 3] - ay
+    let along = sim.clamp(((x - ax) * ux + (y - ay) * uy) * 64 / (ux * ux + uy * uy), 0, 64)
+    let dx = x - ax - ux * along / 64
+    let dy = y - ay - uy * along / 64
+    dx * dx + dy * dy
+}
+
+/// The pieces that pass within 32 px of a spot, at most three, for the painter.
+pub fn pieces(x: i32, y: i32) -> (i32, i32, i32) {
+    let found: [i32; 3] = [-1, -1, -1]
+    let n: u64 = 0
+    for k: i32 in 0i32..WAY_N.to_i32() {
+        if n < 3 && to_piece(k, x, y) < 1024 {
+            found[n] = k
+            n += 1
+        }
+    }
+    (found[0], found[1], found[2])
+}
+
+/// The gravel: the walk around the lake and every path.
+pub fn on_path(x: i32, y: i32) -> bool {
+    let r = lake(x, y)
+    (r >= 1000 && r < WALK_OUT) || (r >= WALK_OUT && to_way(x, y, WAY_W) < WAY_W * WAY_W)
+}
+
+/// Where people walk who cross the park from west to east: along the path, and around
+/// the lake on one side or the other.
+fn stroll_y(x: i32, side: i32) -> i32 {
+    let dx = x - POND_X
+    let wide = POND_RX * 5 / 4
+    if sim.abs(dx) >= wide { return 418 }
+    let out = POND_RY * 5 / 4 * std.u32.isqrt((wide * wide - dx * dx).to_u32()).to_i32() / wide
+    if side > 0 { std.num.max(POND_Y + out, 418) } else { std.num.min(POND_Y - out, 418) }
+}

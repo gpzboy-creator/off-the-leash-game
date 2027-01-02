@@ -48,39 +48,34 @@ pub fn byte(i: i32) -> i32 { ((scenery.PIX[(i >> 3).to_u64()] >> ((i & 7) * 8).t
 /// outside the map, so that they are never negative.
 fn tile_at(x: i32, y: i32, i: i32, j: i32) -> i32 {
     let h = (draw.hash(i * 131 + j * 977) % 100).to_i32()
-    let path: i32 = if h < 70 { 4 } else { 5 }
     let slab: i32 = if h < 90 { 6 } else { 7 }
     // around the map: hedges behind the houses, streets in front
     let through = town.on_street(x)
     if x < -64 || (y < 32 && !through) || x >= 1488 || y >= 832 { return 15 }
     if y >= 752 || x >= 1408 || through { return 14 }
     if y < 160 || y >= 704 || x < 32 || x >= 1376 || (x >= town.STREET_A - 32 && x < town.STREET_B + 32) { return slab }
-    if town.on_path(x, y) { return path }
     if town.at_cafe(x, y) { return 8 + (i + j) % 2 }
     if town.at_play(x, y) { return if h < 70 { 10 } else { 11 } }
     if h < 56 { 0 } else if h < 80 { 1 } else if h < 92 { 2 } else { 3 }
 }
 
-/// Round shapes cut across the tiles: the pond with its shore and the plaza around
-/// the fountain. -1 elsewhere.
-fn round_at(x: i32, y: i32, i: i32, j: i32, t: i32) -> i32 {
-    let dx = x - town.POND_X
-    let dy = y - town.POND_Y
-    if sim.abs(dx) < 136 && sim.abs(dy) < 108 {
-        let d = dx * dx * 1000 / 10816 + dy * dy * 1000 / 5776
+/// Round shapes cut across the tiles: the lake, the walk around it, and the paths.
+/// -1 elsewhere. `a`, `b` and `c` are the pieces of paths that run close by.
+fn round_at(x: i32, y: i32, i: i32, j: i32, t: i32, a: i32, b: i32, c: i32) -> i32 {
+    let d = town.lake(x, y)
+    let c0 = town.in_corner(x, y)
+    // a ring of stones around a dog corner
+    if c0 > 0 { return if c0 < 4 && (x + y * 3) / 4 % 3 != 0 { 102 } else { -3 } }
+    if d < town.WALK_OUT {
         if d < 950 { return if (draw.hash(i * 131 + j * 977).to_i32() / 8 % 64 + t / 24) % 4 == 0 { 13 } else { 12 } }
-        // a dark rim, then sand
         if d < 1010 { return 100 }
-        if d < 1370 { return 4 }
-        return -1
+        if d >= 1070 && d < town.WALK_OUT - 70 { return 4 }
+        if d < 1070 { return 101 }
     }
-    let px = x - town.PLAZA_X
-    let py = y - town.PLAZA_Y
-    if sim.abs(px) < 78 && sim.abs(py) < 78 {
-        let d = px * px + py * py
-        if d < 74 * 74 { return 6 }
-        if d < 77 * 77 { return 101 }
-    }
+    if a < 0 && d >= town.WALK_OUT { return -1 }
+    let w = std.num.min(town.to_piece(a, x, y), std.num.min(town.to_piece(b, x, y), town.to_piece(c, x, y)))
+    if w < 225 { return 4 }
+    if w < 289 || d < town.WALK_OUT { return 101 }
     -1
 }
 
@@ -102,6 +97,18 @@ fn lines(mx: i32, my: i32) -> u32 {
     0
 }
 
+/// What holds for a whole tile, in one number: its picture, what covers all of it
+/// (+ 2; 0 when that has to be looked at), and the pieces of paths nearby (+ 1).
+fn tile_facts(i: i32, j: i32, t: i32) -> i32 {
+    let x = (i - 64) * 16 + 8
+    let y = (j - 64) * 16 + 8
+    let kind = tile_at(x, y, i, j)
+    let (a, b, c) = if kind < 4 || kind == 10 || kind == 11 { town.pieces(x, y) } else { (-1i32, -1i32, -1i32) }
+    let d = town.lake(x, y)
+    let all: i32 = if d < 700 { round_at(x, y, i, j, t, -1, -1, -1) } else if d > 1330 && d < 1470 { 4 } else if d < 2250 || a >= 0 || town.near_corner(x, y) { -2 } else { -1 }
+    kind | (all + 2) << 5 | (a + 1) << 10 | (b + 1) << 16 | (c + 1) << 22
+}
+
 fn ground(st: [i32], mut px: [u32], w: i32) {
     let high = town.view_h(st)
     let cx = st[town.CAMX] / 256 - town.ORIGIN_X
@@ -110,12 +117,41 @@ fn ground(st: [i32], mut px: [u32], w: i32) {
     let last: i32 = -1
     let off: i32 = 0
     let colors: i32 = 0
+    // the same all over a tile, or -2 where it has to be looked at
+    let memo: [i32; 8192] = [0i32; 8192]
+    let all: i32 = -1
+    let way_a: i32 = -1
+    let way_b: i32 = -1
+    let way_c: i32 = -1
+    let kind_is: i32 = 0
+    let hill: i32 = -1
+    let flat: i32 = -1
+    let up: i32 = 0
+    let lit: i32 = 0
     let y: i32 = 0
     while y < high {
-        let py = y + cy + 1024
+        let row = y + cy + 1024
         let x: i32 = 0
         while x < w {
             let sx = x + cx
+            // a hill shows what lies farther down behind it
+            let there = ((2 * row + sx) >> 5) * 4096 + ((2 * row - sx) >> 5)
+            if there != flat {
+                flat = there
+                hill = town.hill_at(row + sx / 2 - 1024, row - sx / 2 - 1024)
+                up = 0
+                lit = 0
+            }
+            if hill >= 0 {
+                if up == 0 && x % 4 == 0 { up = town.sunk_on(hill, sx, row - 1024) } else if x % 4 == 0 { up = town.sunk_from(hill, sx, row - 1024, up, 2) }
+                if x % 4 == 0 {
+                    // the light comes from the upper left
+                    let u = row - 1024 + up + sx / 2
+                    let v = row - 1024 + up - sx / 2
+                    lit = town.light_on(hill, u, v)
+                }
+            }
+            let py = row + up
             // twice the map position, shifted to stay positive
             let a = 2 * py + sx
             let b = 2 * py - sx
@@ -126,19 +162,34 @@ fn ground(st: [i32], mut px: [u32], w: i32) {
             let my = b / 2 - 1024
             if key != last {
                 last = key
-                let kind = tile_at((i - 64) * 16 + 8, (j - 64) * 16 + 8, i, j).to_u64()
+                let at = ((i & 63) * 64 + (j & 63)).to_u64() * 2
+                if memo[at] != key + 1 {
+                    memo[at] = key + 1
+                    memo[at + 1] = tile_facts(i, j, t)
+                }
+                let facts = memo[at + 1]
+                let kind = (facts & 31).to_u64()
+                all = (facts >> 5 & 31) - 2
+                way_a = (facts >> 10 & 63) - 1
+                way_b = (facts >> 16 & 63) - 1
+                way_c = (facts >> 22 & 63) - 1
+                kind_is = kind.to_i32()
                 off = scenery.TILE_OFF[kind]
                 colors = scenery.TILE_COLORS[kind]
             }
             let lx = sim.clamp(sx - (i - j) * 16 + 16, 0, 31)
             let ly = sim.clamp(py - (i + j) * 8, 0, 15)
-            let special = round_at(mx, my, i, j, t)
+            let special = if all == -2 { round_at(mx, my, i, j, t, way_a, way_b, way_c) } else { all }
+            let mown = special == -3
+            let special = if mown { -1 } else { special }
             let c: u32 = if special < 0 {
                 scenery.PAL[(colors + byte(off + ly * 32 + lx)).to_u64()]
             } else if special == 100 {
                 0x1f7f96
             } else if special == 101 {
                 0xa89a80
+            } else if special == 102 {
+                0xf3ead2
             } else {
                 let k = special.to_u64()
                 scenery.PAL[(scenery.TILE_COLORS[k] + byte(scenery.TILE_OFF[k] + ly * 32 + lx)).to_u64()]
@@ -146,6 +197,8 @@ fn ground(st: [i32], mut px: [u32], w: i32) {
             // curbs and lane marks
             let painted = lines(mx, my)
             if painted != 0 { c = painted }
+            if hill >= 0 && lit != 0 { c = toned(c, lit) }
+            if mown { c = toned(c, 42) }
             let over: u32 = 0
             // whose ground is this? A tint, and a line where it ends
             if my >= town.LAND_Y {
@@ -164,15 +217,25 @@ fn ground(st: [i32], mut px: [u32], w: i32) {
                 }
             }
             px[(y * w + x).to_u64()] = draw.rgb(c)
-            let stuff: i32 = if special == 12 || special == 13 { 4 } else if special == 100 || special == 101 { 6 } else if special >= 0 { if special == 4 { 2 } else { 3 } } else {
-                let kind = tile_at((i - 64) * 16 + 8, (j - 64) * 16 + 8, i, j)
+            let stuff: i32 = if special == 12 || special == 13 { 4 } else if special >= 100 { 6 } else if special >= 0 { if special == 4 { 2 } else { 3 } } else {
+                let kind = kind_is
                 if painted != 0 { 6 } else if kind < 4 { 1 } else if kind < 6 { 2 } else if kind < 8 { 3 } else if kind < 10 { 7 } else if kind < 12 { 8 } else if kind == 14 { 5 } else { 9 }
             }
+            if hill >= 0 && special < 0 { over = over | (sim.clamp(lit / 14 + 4, 1, 7).to_u32() << 5) }
             if px.len() > draw.AREA * 2 { px[draw.AREA + (y * w + x).to_u64()] = (over << 24) | (stuff.to_u32() << 16) | (y + 1024).to_u32() }
             x += 1
         }
         y += 1
     }
+}
+
+/// A color on a slope, lighter or darker.
+fn toned(c: u32, by: i32) -> u32 {
+    let k = sim.clamp(256 + by, 130, 350).to_u32()
+    let r = std.num.min((c >> 16 & 255) * k >> 8, 255)
+    let g = std.num.min((c >> 8 & 255) * k >> 8, 255)
+    let b = std.num.min((c & 255) * k >> 8, 255)
+    r << 16 | g << 8 | b
 }
 
 /// The colors of the dogs: nobody, ours, and the two others.
@@ -199,7 +262,7 @@ fn nose_map(st: [i32], mut px: [u32], w: i32) {
                 0x1d2f3a
             } else {
                 let whose = st[town.LAND + (j * town.LAND_W + i).to_u64()]
-                if whose != 0 { LANDS[whose.to_u64()] } else if town.in_pond(i * town.CELL + 10, j * town.CELL + 10 + town.LAND_Y) { 0x3fa7c4 } else { 0x4d8f45 }
+                if whose != 0 { LANDS[whose.to_u64()] } else if town.in_pond(i * town.CELL + 10, j * town.CELL + 10 + town.LAND_Y) { 0x3fa7c4 } else if town.on_path(i * town.CELL + 10, j * town.CELL + 10 + town.LAND_Y) { 0x8fae62 } else { 0x4d8f45 }
             }
             draw.rect(mut px, p, x, y, 2, 1, draw.rgb(c))
         }
@@ -355,7 +418,8 @@ fn cone(st: [i32], mut px: [u32], w: i32) {
             // dots that hold still on the ground
             if (x + cx + y + cy) % 2 == 0 {
                 let a = x + cx - town.ORIGIN_X
-                let b = y + cy - town.ORIGIN_Y
+                let low = y + cy - town.ORIGIN_Y
+                let b = low + town.sunk(a, low)
                 if town.seen(st, b + a / 2, b - a / 2) {
                     let i = (y * w + x).to_u64()
                     px[i] = light
@@ -394,6 +458,7 @@ fn picture(kind: i32, flag: i32, variant: i32) -> i32 {
         30 => if used { scenery.BAG_B } else { scenery.BAG },
         31 => scenery.BIT_CAN + variant,
         32 => scenery.FOOD_PLATE + variant % 3,
+        34 => scenery.DOG_POST,
         _ => -1,
     }
 }
@@ -1218,7 +1283,7 @@ pub fn frame(st: [i32], mut px: [u32], w: i32) {
         let y = town.screen_y(st, st[e + 1] * 256, st[e + 2] * 256)
         draw.made_of(mut px, 28, y)
         if kind != 0 && x > -60 && x < w + 60 && y > -30 && y < draw.TALL + 120 {
-            if st[e + 7] != 0 && kind != town.DUCK && kind != sim.PERSON && kind != sim.PIGEON { puddle(mut px, w, x, y, st[e + 7], if kind == town.FOUNTAIN { 30 } else if kind == town.BED || kind == town.PICNIC { 20 } else { 8 }) }
+            if st[e + 7] != 0 && kind != town.DUCK && kind != sim.PERSON && kind != sim.PIGEON { puddle(mut px, w, x, y, st[e + 7], if kind == town.BED || kind == town.PICNIC { 20 } else { 8 }) }
             if kind == town.BONE_AT {
                 draw.made_of(mut px, 20, y)
                 let left = st[e + 5]

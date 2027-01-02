@@ -1,0 +1,95 @@
+/// The rules of the two halves of the game. On the leash there are rules: both kinds of
+/// business only in a dog corner, unless she is not looking. Without it there are none,
+/// but there are enemies; and all the mess makes the dog stronger.
+namespace town
+
+pub const GOOD: u64 = 9044      // counts the times that it did it where it should
+pub const WILD: u64 = 9045      // mess since the last reward
+pub const FRENZY: u64 = 9046    // frames left in which nothing can stop it
+pub const FRENZIES: u64 = 9047  // counts them
+pub const COMFORT: u64 = 9048   // counts hearts won back with mess
+pub const WILD_FULL: i32 = 45
+pub const FRENZY_LEN: i32 = 420
+
+pub const DOG_POST: i32 = 34    // the sign with the paw in a dog corner
+pub const CORNERS: u64 = 3
+/// The dog corners: x, y, radius.
+const CORNER: [i32; 9] = [632, 262, 31, 462, 556, 38, 92, 338, 42]
+
+/// How far inside a dog corner a spot is, px; 0 or less outside.
+pub fn in_corner(x: i32, y: i32) -> i32 {
+    for n: u64 in 0..CORNERS {
+        let dx = x - CORNER[n * 3]
+        let dy = y - CORNER[n * 3 + 1]
+        let r = CORNER[n * 3 + 2]
+        if sim.abs(dx) <= r && sim.abs(dy) <= r {
+            let d = r - dist(dx, dy)
+            if d >= 0 { return d + 1 }
+        }
+    }
+    0
+}
+
+/// Does one reach into the tile around this spot?
+pub fn near_corner(x: i32, y: i32) -> bool {
+    for n: u64 in 0..CORNERS {
+        let r = CORNER[n * 3 + 2] + 12
+        if sim.abs(x - CORNER[n * 3]) < r && sim.abs(y - CORNER[n * 3 + 1]) < r { return true }
+    }
+    false
+}
+
+fn corners(mut st: [i32]) { for n: u64 in 0..CORNERS { add(mut st, DOG_POST, CORNER[n * 3], CORNER[n * 3 + 1] - 8, 0) } }
+
+/// May it do that here?
+fn allowed(st: [i32], x: i32, y: i32) -> bool { st[LEASH] != 1 || in_corner(x, y) > 0 }
+
+/// She pulls it away: not here!
+fn not_here(mut st: [i32]) -> u32 {
+    st[sim.ACT] = 0
+    st[sim.LOOK] = 0
+    st[NOPE] = st[NOPE] + 1
+    st[VX] = (st[OX] - st[X]) / 9
+    st[VY] = (st[OY] - st[Y]) / 9
+    look_at_dog(mut st, 256)
+    sim.EV_HUH
+}
+
+/// Done, on the leash: what she thinks of it.
+fn judged(mut st: [i32], x: i32, y: i32) -> u32 {
+    if st[LEASH] != 1 { return 0 }
+    if in_corner(x, y) > 0 {
+        st[GOOD] = st[GOOD] + 1
+        sim.points(mut st, 120)
+        return 0
+    }
+    // nobody saw it
+    st[BONUS] = st[BONUS] + 1
+    sim.points(mut st, 260)
+    mess(mut st, 12)
+    sim.EV_SAUSAGE
+}
+
+/// A loose dog lives on mess: first a heart comes back, and with all its hearts it goes
+/// wild for a while, faster than anybody, and nobody can touch it.
+fn gone_wild(mut st: [i32]) -> u32 {
+    if st[FRENZY] > 0 {
+        st[FRENZY] = st[FRENZY] - 1
+        if st[FRENZY] % 5 == 0 { burst(mut st, 1, st[X] / 256, st[Y] / 256, 8, 500, 260, 1 + st[FRENZY] / 5 % 2 * 8) }
+    }
+    if st[LEASH] != 0 {
+        st[WILD] = 0
+        st[FRENZY] = 0
+        return 0
+    }
+    if st[WILD] < WILD_FULL || st[sim.MODE] != 0 { return 0 }
+    st[WILD] = st[WILD] - WILD_FULL
+    if st[danger.LIVES] < danger.HEARTS {
+        st[danger.LIVES] = st[danger.LIVES] + 1
+        st[COMFORT] = st[COMFORT] + 1
+    } else {
+        st[FRENZY] = FRENZY_LEN
+        st[FRENZIES] = st[FRENZIES] + 1
+    }
+    sim.EV_TRICK
+}

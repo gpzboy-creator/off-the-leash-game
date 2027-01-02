@@ -10,7 +10,7 @@ fn find_spot(st: [i32]) -> i32 {
     for n: u64 in 0..PROP_N {
         let e = PROPS + n * PROP_W
         let size = wide(st[e])
-        if size > 0 && st[e + 7] != 1 && !(st[e] == sim.PERSON && st[e + 5] > 0) {
+        if size > 0 && (st[e + 7] != 1 || (st[e] == DOG_POST && st[LEASH] == 1)) && !(st[e] == sim.PERSON && st[e + 5] > 0) {
             let near = 32 + size / 2 - dist(st[e + 1] - x, st[e + 2] - y)
             if near > best {
                 best = near
@@ -135,7 +135,7 @@ fn other(mut st: [i32], b: u64, i: i32) -> u32 {
         if st[b + 5] < 200 + i * 500 { return 0 }
         st[b] = 1
         st[b + 1] = (if i == 0 { 40 } else { 1366 }) * 256
-        st[b + 2] = PLAZA_Y * 256
+        st[b + 2] = GATE_Y * 256
         st[b + 8] = st[b + 1] + (if i == 0 { -30 } else { 30 }) * 256
         st[b + 9] = st[b + 2]
         return 0
@@ -159,7 +159,7 @@ fn other(mut st: [i32], b: u64, i: i32) -> u32 {
     if st[b] == 3 {
         st[b + 5] = st[b + 5] - 1
         gx = if dx >= 0 { 1366 - rx } else { 40 - rx }
-        gy = PLAZA_Y - ry
+        gy = GATE_Y - ry
         pace = 440
         if st[b + 5] <= 0 || sim.abs(gx) < 24 {
             st[b] = 4

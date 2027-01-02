@@ -85,18 +85,18 @@ test "a marked tree draws her, chaos and marks together win her" {
     clear(mut st)
     st[OX] = 0
     st[OY] = 0
-    st[CHAOS] = 100
+    st[CHAOS] = 280
     let _ = step(mut st, 0)
     // chaos alone is not enough
     assert st[HERE] == 0
-    add(mut st, TREE, 520, 440, 0)
+    add(mut st, TREE, 500, 250, 0)
     let marked = false
     for i: u64 in 0..120 { if step(mut st, if i == 0 { MARK_TAP | MARK_HELD } else { MARK_HELD }) & sim.EV_SHOWS != 0 { marked = true } }
     assert marked && st[MARKS] == 1 && st[HERE] == 2
-    let far = dist(st[HX] - 520, st[HY] - 440)
+    let far = dist(st[HX] - 500, st[HY] - 250)
     st[X] = 200 * 256
     for _i: u64 in 0..200 { let _ = step(mut st, 0) }
-    assert dist(st[HX] - 520, st[HY] - 440) < far - 60
+    assert dist(st[HX] - 500, st[HY] - 250) < far - 60
     st[AREA] = area_wanted(st)
     st[BURIED] = bones_wanted(st)
     let ev = step(mut st, 0)
@@ -111,6 +111,8 @@ test "a marked tree draws her, chaos and marks together win her" {
 test "a leap into a bush, and out again full of leaves" {
     let st = fresh(4)
     clear(mut st)
+    st[X] = 600 * 256
+    st[Y] = 590 * 256
     let bx = st[X] / 256 + 10
     let by = st[Y] / 256
     add(mut st, BUSH, bx, by, 0)
@@ -387,11 +389,11 @@ test "not on the pavement, unless she is busy talking" {
         let st = fresh(4)
         clear(mut st)
         go_for_a_walk(mut st)
-        st[X] = 500 * 256
+        st[X] = 540 * 256
         st[Y] = 595 * 256
-        st[OX] = 530 * 256
+        st[OX] = 570 * 256
         st[OY] = 595 * 256
-        add(mut st, sim.PERSON, 556, 595, 0)
+        add(mut st, sim.PERSON, 596, 595, 0)
         for i: u64 in 0..270 {
             if busy == 1 {
                 st[CHAT_T] = 50
@@ -457,14 +459,14 @@ test "a bone: found, carried, dropped by a bark, buried, and stolen" {
     clear(mut st)
     st[OX] = 60 * 256
     st[OY] = 600 * 256
-    st[X] = 640 * 256
-    st[Y] = 490 * 256
-    drop_bone(mut st, 640, 490, 1)
+    st[X] = 600 * 256
+    st[Y] = 590 * 256
+    drop_bone(mut st, 600, 590, 1)
     for _i: u64 in 0..40 { let _ = step(mut st, 0) }
     assert st[BONE] == 1 && st[FOUND] == 1 && st[sim.CTX] == sim.BURY
     for i: u64 in 0..8 { let _ = step(mut st, if i == 0 { BARK_TAP } else { 0 }) }
-    assert st[BONE] == 0 && find_kind(st, BONE_AT, 640, 490) != 0
-    let q = find_kind(st, BONE_AT, 640, 490)
+    assert st[BONE] == 0 && find_kind(st, BONE_AT, 600, 590) != 0
+    let q = find_kind(st, BONE_AT, 600, 590)
     for _i: u64 in 0..70 { let _ = step(mut st, 0) }
     st[X] = st[q + 1] * 256
     st[Y] = st[q + 2] * 256
@@ -472,7 +474,7 @@ test "a bone: found, carried, dropped by a bark, buried, and stolen" {
     assert st[BONE] == 1
     for i: u64 in 0..160 { let _ = step(mut st, if i == 0 { 12 } else { 0 }) }
     assert st[BONE] == 0 && st[BURIED] == 1
-    let m = find_kind(st, MOUND, 640, 440)
+    let m = find_kind(st, MOUND, 600, 590)
     assert m != 0
     // a dog with a nose for it
     let b = PAIRS
@@ -492,11 +494,11 @@ test "a hole in the grass trips the owner" {
     let st = fresh(4)
     clear(mut st)
     st[X] = 600 * 256
-    st[Y] = 480 * 256
+    st[Y] = 590 * 256
     st[OX] = 60 * 256
     st[OY] = 560 * 256
     for i: u64 in 0..60 { let _ = step(mut st, if i == 2 { 12 } else { 0 }) }
-    let h = find_kind(st, HOLE, 600, 480)
+    let h = find_kind(st, HOLE, 600, 590)
     assert h != 0
     st[X] = 900 * 256
     st[Y] = 560 * 256
@@ -548,7 +550,7 @@ test "no crown hides a bush or a bin" {
             if st[t] == TREE {
                 for b: u64 in 0..PROP_N {
                     let e = PROPS + b * PROP_W
-                    if st[e] == BUSH || st[e] == sim.BIN || st[e] == CART || (st[e] == BED && st[e + 1] > 440 && st[e + 1] < 540) {
+                    if st[e] == BUSH || st[e] == sim.BIN || st[e] == CART || (st[e] == BED && st[e + 1] > 490 && st[e + 1] < 590) {
                         let aside = sim.abs(st[t + 1] - st[t + 2] - st[e + 1] + st[e + 2])
                         let above = (st[t + 1] + st[t + 2] - st[e + 1] - st[e + 2]) / 2 + 12
                         looked += 1
@@ -707,6 +709,7 @@ test "ducks swim forward, leave in a panic and come back" {
     st[X] = 200 * 256
     add(mut st, DUCK, duck_x(10), duck_y(10), 10)
     let e = PROPS
+    st[e + 5] = 5000
     for _i: u64 in 0..700 {
         st[OX] = 0
         st[OY] = 0
@@ -714,22 +717,22 @@ test "ducks swim forward, leave in a panic and come back" {
         let right = duck_right(st, e)
         let _ = step(mut st, 0)
         let moved = st[e + 1] - st[e + 2] - was
-        if moved > 1 { assert right }
-        if moved < -1 { assert !right }
+        if moved > 2 { assert right }
+        if moved < -2 { assert !right }
     }
     assert in_pond(st[e + 1], st[e + 2])
     st[X] = POND_X * 256
     st[Y] = POND_Y * 256
     let ev = step(mut st, 0) | step(mut st, 0)
     assert ev & sim.EV_QUACK != 0
-    for _i: u64 in 0..140 {
+    for _i: u64 in 0..200 {
         st[OX] = 0
         st[OY] = 0
         let _ = step(mut st, 0)
     }
     assert st[e + 3] == 2 && !in_pond(st[e + 1], st[e + 2])
     st[X] = 200 * 256
-    for _i: u64 in 0..700 {
+    for _i: u64 in 0..1100 {
         st[OX] = 0
         st[OY] = 0
         let _ = step(mut st, 0)
@@ -889,4 +892,116 @@ test "a plate without cats is a meal, and the belly pays for it" {
     assert st[RUNNY] == 3
     assert most == 3
     assert st[SQUIRTS] == 0 && st[TUMMY] == 0
+}
+
+test "a duck on the grass runs from the dog, and takes revenge when it is caught" {
+    let st = fresh(5)
+    clear(mut st)
+    st[LEASH] = 0
+    st[TURF] = 3
+    st[OX] = 60 * 256
+    st[OY] = 700 * 256
+    st[X] = 560 * 256
+    st[Y] = 590 * 256
+    add(mut st, DUCK, 620, 590, 40)
+    let e = find_kind(st, DUCK, 620, 590)
+    st[e + 3] = 2
+    st[e + 5] = 900
+    let ran = false
+    for _i: u64 in 0..90 {
+        let _ = step(mut st, 0)
+        if st[e + 3] == 4 && dist(st[e + 1] - 620, st[e + 2] - 590) > 24 { ran = true }
+    }
+    assert ran
+    // caught: put the dog on it
+    st[e + 3] = 4
+    st[e + 5] = 200
+    st[X] = st[e + 1] * 256
+    st[Y] = st[e + 2] * 256
+    let _ = step(mut st, 0)
+    assert st[PLUCKED] == 1
+    assert st[e + 3] == 5
+    for _i: u64 in 0..120 { let _ = step(mut st, 0) }
+    assert st[PECKED] == 1
+}
+
+test "the hills are smooth, the picture knows where a slope is, and nothing floats in the lake" {
+    assert height(262, 322) > 25 && height(540, 250) < 3
+    for x: i32 in 30i32..1380 {
+        if x % 7 == 0 {
+            for y: i32 in 130i32..730 {
+                if y % 7 == 0 {
+                    assert sim.abs(height(x + 1, y + 1) - height(x, y)) < 3
+                    // down and up again
+                    let h = height(x, y)
+                    assert sim.abs(sunk(x - y, (x + y) / 2 - h) - h) < 5
+                }
+            }
+        }
+    }
+    for seed: u32 in 1..6 {
+        let st = fresh(seed * 77)
+        for n: u64 in 0..PROP_N {
+            let e = PROPS + n * PROP_W
+            let kind = st[e]
+            if kind != 0 && kind != DUCK && kind != FOUNTAIN { assert !in_pond(st[e + 1], st[e + 2]) }
+            // no trunk and no bench stands in the way
+            if kind == TREE || kind == BUSH || kind == sim.BIN { assert !on_path(st[e + 1], st[e + 2]) }
+        }
+    }
+}
+
+test "on the leash there are rules, without it there are none" {
+    for tied: i32 in [0i32, 1] {
+        for corner: i32 in [0i32, 1] {
+            let st = fresh(4)
+            clear(mut st)
+            go_for_a_walk(mut st)
+            let x: i32 = if corner == 1 { 462 } else { 604 }
+            let y: i32 = if corner == 1 { 556 } else { 590 }
+            add(mut st, TREE, x + 10, y, 0)
+            st[X] = x * 256
+            st[Y] = (y + 14) * 256
+            st[OX] = (x - 36) * 256
+            st[OY] = (y + 14) * 256
+            st[LEASH] = tied
+            st[TURF] = 3
+            for i: u64 in 0..70 {
+                st[CHAT_CD] = 100
+                let _ = step(mut st, if i == 1 { MARK_TAP | MARK_HELD } else { MARK_HELD })
+            }
+            let may = tied == 0 || corner == 1
+            assert st[PEED] == (if may { 1 } else { 0 })
+            assert st[NOPE] == (if may { 0 } else { 1 })
+            assert st[GOOD] == (if tied == 1 && corner == 1 { 1 } else { 0 })
+        }
+    }
+}
+
+test "mess heals a loose dog, and then nothing can stop it" {
+    let st = fresh(4)
+    clear(mut st)
+    st[LEASH] = 0
+    st[TURF] = 3
+    st[OX] = 60 * 256
+    st[danger.LIVES] = 2
+    mess(mut st, WILD_FULL)
+    let _ = step(mut st, 0)
+    assert st[danger.LIVES] == 3 && st[COMFORT] == 1 && st[FRENZY] == 0
+    mess(mut st, WILD_FULL)
+    let _ = step(mut st, 0)
+    assert st[FRENZY] > 0
+    assert danger.hurt(mut st, danger.BY_CAR, 0, 0, 40) == 0
+    assert st[danger.LIVES] == 3
+}
+
+test "a bad belly on the leash does not take away what ends the walk" {
+    let st = fresh(4)
+    clear(mut st)
+    go_for_a_walk(mut st)
+    st[SQUIRTS] = 1
+    st[GURGLE] = 1
+    for _i: u64 in 0..200 { let _ = step(mut st, 0) }
+    assert st[RUNNY] == 1
+    assert st[BELLY] > 0
 }

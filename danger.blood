@@ -66,7 +66,7 @@ pub fn enter(mut st: [i32]) {
     st[WARDEN + 2] = 716 * 256
     st[WARDEN + 7] = 3
     // a few in each part of the park
-    let homes: [i32; 14] = [560, 224, 880, 560, 330, 330, 620, 640, 110, 250, 1240, 590, 770, 655]
+    let homes: [i32; 14] = [600, 220, 880, 560, 290, 300, 620, 680, 110, 270, 1220, 590, 790, 360]
     for n: u64 in 0..CAT_N {
         let c = CATS + n * CAT_W
         st[c] = 1
@@ -78,8 +78,8 @@ pub fn enter(mut st: [i32]) {
 }
 
 /// A heart less. It flies off in the direction dx, dy and lands on its back.
-fn hurt(mut st: [i32], by: i32, dx: i32, dy: i32, len: i32) -> u32 {
-    if st[SHIELD] > 0 || st[town.LEASH] != 0 || st[sim.MODE] != 0 { return 0 }
+pub fn hurt(mut st: [i32], by: i32, dx: i32, dy: i32, len: i32) -> u32 {
+    if st[SHIELD] > 0 || st[town.FRENZY] > 0 || st[town.LEASH] != 0 || st[sim.MODE] != 0 { return 0 }
     st[LIVES] = std.num.max(st[LIVES] - 1, 0)
     st[HURTS] = st[HURTS] + 1
     st[HURT_BY] = by
@@ -260,7 +260,7 @@ fn warden(mut st: [i32]) -> u32 {
             st[w + 5] = 46
             return sim.EV_HUH
         }
-        let stops: [i32; 16] = [860, 716, 700, 424, 870, 150, 560, 154, 300, 424, 90, 560, 250, 716, 560, 690]
+        let stops: [i32; 16] = [860, 716, 740, 410, 870, 150, 540, 250, 300, 418, 156, 330, 250, 716, 540, 640]
         let k = (st[w + 7] % 8 * 2).to_u64()
         gx = stops[k] - rx
         gy = stops[k + 1] - ry
@@ -384,7 +384,7 @@ fn cats(mut st: [i32]) -> u32 {
             }
         } else if woof && st[c + 3] != RUNS {
             // to the far side of the nearest lawn that is not the dog's
-            let places: [i32; 20] = [560, 224, 880, 560, 330, 330, 620, 640, 110, 250, 840, 230, 400, 620, 1240, 590, 1180, 480, 760, 650]
+            let places: [i32; 20] = [600, 220, 880, 560, 290, 300, 620, 680, 110, 270, 840, 210, 420, 640, 1220, 590, 1180, 480, 760, 690]
             let best: i32 = -9999
             for k: u64 in 0..10 {
                 let far = town.dist(places[k * 2] - st[town.X] / 256, places[k * 2 + 1] - st[town.Y] / 256)
@@ -467,7 +467,7 @@ fn drink(mut st: [i32]) {
     let x = st[town.X] / 256
     let y = st[town.Y] / 256
     let t = st[sim.TICK]
-    let at_water = st[town.WET] == 1 || town.dist(x - town.PLAZA_X, y - town.PLAZA_Y) < 56
+    let at_water = st[town.WET] == 1 || town.lake(x, y) < 1160
     st[DRINKS] = if at_water && st[BLADDER] < 100 && st[sim.ACT] == 0 { 1 } else { 0 }
     if (st[DRINKS] == 1 && t % 3 == 0) || t % 100 == 0 { st[BLADDER] = std.num.min(st[BLADDER] + 1, 100) }
 }

@@ -335,7 +335,7 @@ fn squat(mut st: [i32], held: bool) -> u32 {
     let t = st[sim.ACT_T]
     let here_x = st[X] / 256
     let here_y = st[Y] / 256
-    let fine = decent(here_x, here_y)
+    let fine = allowed(st, here_x, here_y)
     if t > SNIFF && t <= CIRCLE {
         // once round, slowly: this has to be the right spot
         let a = (t - SNIFF) * 256 / (CIRCLE - SNIFF)
@@ -350,25 +350,9 @@ fn squat(mut st: [i32], held: bool) -> u32 {
     if t == CIRCLE + 1 { st[sim.LOOK] = 0 }
     if t > SNIFF + 14 && t < POOP_LEN - 6 && !fine && watching(st) {
         // not on the pavement! not in the restaurant!
-        st[sim.ACT] = 0
-        st[sim.LOOK] = 0
-        st[NOPE] = st[NOPE] + 1
-        if st[LEASH] == 1 {
-            let ex = st[OX] - st[X]
-            let ey = st[OY] - st[Y]
-            st[VX] = ex / 9
-            st[VY] = ey / 9
-            look_at_dog(mut st, 256)
-        }
-        return sim.EV_HUH
+        return not_here(mut st)
     }
-    if t >= POOP_LEN && !fine {
-        // nobody saw it
-        st[BONUS] = st[BONUS] + 1
-        sim.points(mut st, 260)
-        mess(mut st, 12)
-        ev = sim.EV_SAUSAGE
-    }
+    if t >= POOP_LEN { ev = judged(mut st, here_x, here_y) }
     if t >= POOP_LEN {
         st[sim.ACT] = 0
         st[BELLY] = st[BELLY] - 1
@@ -517,6 +501,7 @@ fn pays_off(mut st: [i32], act: i32, e: u64) -> u32 {
         sim.points(mut st, 50)
     }
     if act == sim.PEE {
+        ev = ev | judged(mut st, x, y)
         st[PEED] = st[PEED] + 1
         st[danger.BLADDER] = std.num.max(st[danger.BLADDER] - danger.MARK_COST, 0)
     }
@@ -584,6 +569,7 @@ fn at_a_thing(mut st: [i32], act: i32, held: bool) -> u32 {
             if dist(st[OX] / 256 - x, st[OY] / 256 - y) < 62 { st[OMUD] = std.num.min(st[OMUD] + 30, 100) }
         }
     }
+    if act == sim.PEE && t > 12 && t < 40 && !allowed(st, x, y) && watching(st) { return not_here(mut st) }
     if act == sim.PEE && t % 3 == 0 { burst(mut st, 1, st[X] / 256 - 9 * st[FACE], st[Y] / 256 + 9 * st[FACE], 12, 60, 0, 1) }
     if raid && t == RAID_CRASH {
         // e + 4 remembers which way it lies
@@ -724,6 +710,8 @@ fn walk(mut st: [i32], sx: i32, sy: i32) -> u32 {
         430
     } else if st[WET] == 1 {
         TOP_SPEED * 6 / 10
+    } else if st[FRENZY] > 0 {
+        TOP_SPEED * 13 / 10
     } else {
         TOP_SPEED
     }
@@ -734,14 +722,20 @@ fn walk(mut st: [i32], sx: i32, sy: i32) -> u32 {
     let down: i32 = if len < 16 { 0 } else { sy * push / len * top * 3 / 440 }
     let wx = down + right / 2
     let wy = down - right / 2
+    let x = st[X]
+    let y = st[Y]
+    // uphill it is slower, downhill it goes by itself
+    let (up_x, up_y) = slope(x / 256, y / 256)
+    if st[LEASH] == 0 && (len >= 16 || dist(st[VX], st[VY]) > 60) {
+        wx -= up_x * 3 / 2
+        wy -= up_y * 3 / 2
+    }
     // quick off the mark, a little slide at the end: a clumsy dog
     st[VX] = st[VX] + (wx - st[VX]) / 7
     st[VY] = st[VY] + (wy - st[VY]) / 7
     if len < 16 && sim.abs(st[VX]) < 24 { st[VX] = 0 }
     if len < 16 && sim.abs(st[VY]) < 24 { st[VY] = 0 }
     if sim.abs(right) > 60 { st[FACE] = if right > 0 { 1 } else { -1 } }
-    let x = st[X]
-    let y = st[Y]
     let stuck = !free(st, x / 256, y / 256)
     if stuck || free(st, (x + st[VX]) / 256, y / 256) { st[X] = x + st[VX] } else { st[VX] = 0 }
     if stuck || free(st, st[X] / 256, (y + st[VY]) / 256) { st[Y] = y + st[VY] } else { st[VY] = 0 }

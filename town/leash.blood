@@ -5,10 +5,10 @@ namespace town
 pub fn go_for_a_walk(mut st: [i32]) {
     st[LEASH] = 1
     st[BELLY] = 1
-    st[X] = 384 * 256
-    st[Y] = 378 * 256
-    st[OX] = 418 * 256
-    st[OY] = 362 * 256
+    st[X] = 300 * 256
+    st[Y] = 424 * 256
+    st[OX] = 338 * 256
+    st[OY] = 412 * 256
     st[OMODE] = 0
 }
 
@@ -19,6 +19,8 @@ fn led(mut st: [i32], sx: i32, sy: i32) -> u32 {
     let ev: u32 = 0
     let act = st[sim.ACT]
     let busy = act != 0 && act != sim.BARK && act != sim.SHAKE
+    // without this the walk could not end
+    if st[POOPS] == 0 && st[BELLY] == 0 && act == 0 { st[BELLY] = 1 }
     let len = dist(sx, sy)
     let mx = sy * 3 / 4 + sx / 2
     let my = sy * 3 / 4 - sx / 2
@@ -71,9 +73,9 @@ fn led(mut st: [i32], sx: i32, sy: i32) -> u32 {
     } else if !busy && st[COFFEE] == 1 {
         for_coffee(mut st)
     } else if !busy {
-        let round: [i32; 18] = [700, 350, 900, 355, 945, 500, 740, 592, 480, 590, 200, 590, 240, 350, 420, 385, 560, 420]
+        let round: [i32; 24] = [384, 330, 540, 272, 690, 330, 860, 410, 866, 520, 790, 626, 620, 648, 540, 560, 400, 490, 250, 420, 156, 330, 240, 220]
         let poo = find_poo(st, 4000)
-        let k = (st[STOP] % 9 * 2).to_u64()
+        let k = (st[STOP] % 12 * 2).to_u64()
         let tx: i32 = if poo != 0 { st[poo + 1] - 6 } else { round[k] }
         let ty: i32 = if poo != 0 { st[poo + 2] + 6 } else { round[k + 1] }
         let gx = tx - st[OX] / 256
@@ -384,8 +386,8 @@ fn hang(mut st: [i32]) {
     let table = st[LEASH] == 2
     let ax: i32 = if table { st[ANX] } else { st[OX] }
     let ay: i32 = if table { st[ANY] } else { st[OY] }
-    let foot_a = (ax + ay) / 2 + ORIGIN_Y * 256
-    let foot_b = (st[X] + st[Y]) / 2 + ORIGIN_Y * 256
+    let foot_a = (ax + ay) / 2 + (ORIGIN_Y - raised(st, ax / 256, ay / 256)) * 256
+    let foot_b = (st[X] + st[Y]) / 2 + (ORIGIN_Y - raised(st, st[X] / 256, st[Y] / 256)) * 256
     let mid_a = ax - ay + ORIGIN_X * 256
     let mid_b = st[X] - st[Y] + ORIGIN_X * 256
     let toward: i32 = if mid_b >= mid_a { 1 } else { -1 }
@@ -409,7 +411,7 @@ fn hang(mut st: [i32]) {
         let b = std.num.max(dist(st[e + 1] - st[X] / 256, st[e + 2] - st[Y] / 256), 1)
         bend = sim.clamp(12 * a / (a + b), 1, 11)
         tx = (st[e + 1] - st[e + 2] + ORIGIN_X) * 256
-        ty = ((st[e + 1] + st[e + 2]) / 2 + ORIGIN_Y - 13) * 256
+        ty = ((st[e + 1] + st[e + 2]) / 2 + ORIGIN_Y - 13 - raised(st, st[e + 1], st[e + 2])) * 256
     }
     cord.swing(mut st, ends, len, bend, tx, ty, pluck)
 }
@@ -692,6 +694,8 @@ pub fn on_the_leash_again(mut st: [i32]) {
     st[danger.LIVES] = danger.HEARTS
     st[danger.SHIELD] = 0
     st[danger.OUCH_T] = 0
+    // enough for the one mark that it needs
+    st[danger.BLADDER] = std.num.max(st[danger.BLADDER], 40)
     st[STUCK] = 0
     st[LEASH] = 1
     st[BELLY] = 1

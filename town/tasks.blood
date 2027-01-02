@@ -65,13 +65,13 @@ fn turn_up(mut st: [i32]) -> u32 {
     // first things first
     if st[TURF] == 1 || st[TURF] == 2 { return 0 }
     let wanted = area_wanted(st)
-    st[IMPRESS] = std.num.min(st[CHAOS], 100) / 5 + std.num.min(st[AREA] * 55 / wanted, 55) + std.num.min(st[BURIED] * 25 / bones_wanted(st), 25)
+    st[IMPRESS] = std.num.min(st[CHAOS], 280) / 4 + std.num.min(st[AREA] * 30 / wanted, 30) + std.num.min(st[BURIED] * 20 / bones_wanted(st), 20)
     if st[HERE] == 2 && st[IMPRESS] >= 100 {
         st[HERE] = 1
         return sim.EV_SHOWS
     }
     if st[HERE] != 0 || st[MARKS] == 0 { return 0 }
-    let spots: [i32; 12] = [130, 155, 880, 160, 1230, 560, 80, 716, 740, 716, 620, 424]
+    let spots: [i32; 12] = [130, 155, 880, 160, 1250, 560, 80, 716, 740, 716, 700, 340]
     let best: i32 = -1
     for i: u64 in 0..6 {
         let d = dist(spots[i * 2] - st[X] / 256, spots[i * 2 + 1] - st[Y] / 256)
