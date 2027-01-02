@@ -139,11 +139,13 @@ fn ground(st: [i32], mut px: [u32], w: i32) {
             if there != flat {
                 flat = there
                 hill = town.hill_at(row + sx / 2 - 1024, row - sx / 2 - 1024)
-                up = 0
-                lit = 0
+                if hill < 0 {
+                    up = 0
+                    lit = 0
+                }
             }
             if hill >= 0 {
-                if up == 0 && x % 4 == 0 { up = town.sunk_on(hill, sx, row - 1024) } else if x % 4 == 0 { up = town.sunk_from(hill, sx, row - 1024, up, 2) }
+                if x == 0 || (up == 0 && x % 4 == 0) { up = town.sunk_on(hill, sx, row - 1024) } else if x % 4 == 0 { up = town.sunk_from(hill, sx, row - 1024, up, 2) }
                 if x % 4 == 0 {
                     // the light comes from the upper left
                     let u = row - 1024 + up + sx / 2

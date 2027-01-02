@@ -840,7 +840,7 @@ pub fn portrait(mut px: [u32], p: Pic, x: i32, y: i32) {
     for v: i32 in -12i32..12 {
         for u: i32 in -12i32..12 {
             if u * u + v * v < 146 {
-                let i = ((lead.STAND + 1) * lead.W * lead.H + (v + 15) * lead.W + u + 31).to_u32()
+                let i = (lead.FACE * lead.W * lead.H + (v + 15) * lead.W + u + 31).to_u32()
                 let k = (lead.PIX[(i >> 4).to_u64()] >> ((i & 15) * 4).to_u64()) & 15
                 if k != 0 { put(mut px, p, x + u, y + v, rgb(lead.PAL[k])) }
             }
